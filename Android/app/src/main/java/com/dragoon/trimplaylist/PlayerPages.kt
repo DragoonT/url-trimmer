@@ -16,6 +16,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
@@ -69,6 +70,7 @@ import org.json.JSONObject
 
 internal fun MainActivity.playerPage(): View {
         val track = library.current().tracks.getOrNull(library.currentTrack)
+        if (fullscreen && track?.video == true) return fullscreenPlayer(track)
         val root = column(px(18), px(12), px(18), px(16)).apply { setBackgroundColor(cardBg()) }
         val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(ghost("⌄") { onBackPressed() })
@@ -79,12 +81,6 @@ internal fun MainActivity.playerPage(): View {
             top.addView(ghost("Fullscreen") { enterFullscreen() })
         }
         root.addView(top)
-        if (fullscreen && track?.video == true) {
-            videoHost = videoFrame(MATCH)
-            root.addView(videoHost, LinearLayout.LayoutParams(MATCH, 0, 1f))
-            root.addView(ghost("Close") { exitFullscreen() })
-            return root
-        }
         if (track?.video == true) {
             videoHost = videoFrame(px(280))
             root.addView(videoHost, LinearLayout.LayoutParams(MATCH, px(280)).apply { topMargin = px(12) })
@@ -628,6 +624,93 @@ internal fun MainActivity.qualityMenu() {
         }
     }
 
+/** Edge-to-edge picture. Controls sit on top and hide until the next tap. */
+internal fun MainActivity.fullscreenPlayer(track: Track): View {
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        videoHost = videoFrame(MATCH)
+        root.addView(videoHost, FrameLayout.LayoutParams(MATCH, MATCH))
+        val chrome = FrameLayout(this)
+        val top = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(8), px(12), px(8), px(8))
+            setBackgroundColor(Color.argb(150, 0, 0, 0))
+        }
+        top.addView(ghost("⌄") {
+            exitFullscreen()
+        }.apply { setTextColor(Color.WHITE) })
+        playerTitle = label(track.title, 16f, Color.WHITE, true)
+        top.addView(playerTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
+        playerQuality = ghost(playbackQuality) {
+            qualityMenu()
+            revealFullscreenChrome()
+        }.apply { setTextColor(Color.WHITE) }
+        top.addView(playerQuality)
+        chrome.addView(top, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
+        val bottom = column(px(12), px(8), px(12), px(16)).apply {
+            setBackgroundColor(Color.argb(150, 0, 0, 0))
+        }
+        val times = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        playerTime = label("0:00", 13f, Color.WHITE, false)
+        playerTotal = label("0:00", 13f, Color.WHITE, false)
+        playerSeek = SeekBar(this).apply {
+            max = 1000
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                    if (fromUser) playerTime?.text = formatTime((value / 1000f * engine.duration()).toInt())
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) {
+                    seeking = true
+                    shell.removeCallbacks(hideFullscreenChrome)
+                }
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    seeking = false
+                    engine.seek((bar.progress / 1000f * engine.duration()).toInt())
+                    revealFullscreenChrome()
+                }
+            })
+        }
+        times.addView(playerTime)
+        times.addView(playerSeek, LinearLayout.LayoutParams(0, WRAP, 1f))
+        times.addView(playerTotal)
+        bottom.addView(times)
+        val controls = row().apply { gravity = Gravity.CENTER; setPadding(0, px(4), 0, 0) }
+        controls.addView(iconButton("prev", false, false) { step(-1); revealFullscreenChrome() })
+        playerPlay = iconButton(if (engine.playing()) "pause" else "play", true, false) {
+            togglePlay()
+            revealFullscreenChrome()
+        }
+        controls.addView(playerPlay)
+        controls.addView(iconButton("next", false, false) { step(1); revealFullscreenChrome() })
+        bottom.addView(controls)
+        chrome.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
+        fullscreenChrome = chrome
+        root.addView(chrome, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.post {
+            fitPicture()
+            revealFullscreenChrome()
+        }
+        return root
+    }
+
+/** Keep the picture's shape and let it fill the screen the way a player does. */
+internal fun MainActivity.fitPicture() {
+        val view = videoTexture ?: return
+        val viewW = view.width.toFloat()
+        val viewH = view.height.toFloat()
+        val videoW = pictureWidth.toFloat()
+        val videoH = pictureHeight.toFloat()
+        if (viewW <= 0f || viewH <= 0f || videoW <= 0f || videoH <= 0f) return
+        val viewAspect = viewW / viewH
+        val videoAspect = videoW / videoH
+        val matrix = Matrix()
+        if (videoAspect > viewAspect) {
+            matrix.setScale(1f, viewAspect / videoAspect, viewW / 2f, viewH / 2f)
+        } else {
+            matrix.setScale(videoAspect / viewAspect, 1f, viewW / 2f, viewH / 2f)
+        }
+        view.setTransform(matrix)
+    }
+
 /**
  * One TextureView for the whole activity. Rebuilding Player (Queue close, Fullscreen,
  * Source, shuffle) used to destroy the surface and rewind playback — keep it alive.
@@ -641,7 +724,9 @@ internal fun MainActivity.videoFrame(height: Int): FrameLayout {
                     savedVideoSurfaceTexture = st
                     engine.attach(Surface(st))
                 }
-                override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) = Unit
+                override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+                    fitPicture()
+                }
                 override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
                     // Keep SurfaceTexture while media is active OR while the next track is
                     // starting — completion clears ready before beginPlay, and releasing here
@@ -667,6 +752,7 @@ internal fun MainActivity.videoFrame(height: Int): FrameLayout {
             }
         }
         frame.addView(texture, FrameLayout.LayoutParams(MATCH, if (height == MATCH) MATCH else height))
+        texture.setOnClickListener(if (fullscreen) View.OnClickListener { toggleFullscreenChrome() } else null)
         if (texture.isAvailable) {
             val st = texture.surfaceTexture
             if (st != null) {

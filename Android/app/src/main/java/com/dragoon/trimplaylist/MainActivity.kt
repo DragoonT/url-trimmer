@@ -48,6 +48,8 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.animation.DecelerateInterpolator
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -99,6 +101,10 @@ class MainActivity : Activity() {
     internal lateinit var navPanel: LinearLayout
     internal val history = ArrayDeque<Page>()
     internal var fullscreen = false
+    internal var fullscreenChrome: View? = null
+    internal var pictureWidth = 0
+    internal var pictureHeight = 0
+    internal val hideFullscreenChrome = Runnable { fullscreenChrome?.visibility = View.GONE }
     internal var seeking = false
     internal var editorFile: File? = null
     internal var downloadType = 0
@@ -342,6 +348,49 @@ class MainActivity : Activity() {
         show()
     }
 
+    /** Tap shows the transport bar. It hides again on its own, the way YouTube does. */
+    internal fun revealFullscreenChrome() {
+        val chrome = fullscreenChrome ?: return
+        chrome.visibility = View.VISIBLE
+        shell.removeCallbacks(hideFullscreenChrome)
+        shell.postDelayed(hideFullscreenChrome, 3000)
+    }
+
+    internal fun toggleFullscreenChrome() {
+        val chrome = fullscreenChrome ?: return
+        if (chrome.visibility == View.VISIBLE) {
+            shell.removeCallbacks(hideFullscreenChrome)
+            chrome.visibility = View.GONE
+        } else {
+            revealFullscreenChrome()
+        }
+    }
+
+    internal fun applyFullscreenSystem(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(!on)
+            val controller = window.insetsController ?: return
+            if (on) {
+                controller.hide(WindowInsets.Type.systemBars())
+                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                controller.show(WindowInsets.Type.systemBars())
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (on) {
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            } else {
+                View.SYSTEM_UI_FLAG_VISIBLE
+            }
+        }
+    }
+
     @Deprecated("Phone back stack")
     override fun onBackPressed() {
         if (navPanel.visibility == View.VISIBLE) {
@@ -390,6 +439,8 @@ class MainActivity : Activity() {
     }
 
     internal fun show() {
+        shell.removeCallbacks(hideFullscreenChrome)
+        fullscreenChrome = null
         playerSeek = null
         playerTime = null
         playerTotal = null
@@ -445,6 +496,7 @@ class MainActivity : Activity() {
         }
         refreshMini()
         placeDownload()
+        applyFullscreenSystem(page == Page.PLAYER && fullscreen)
     }
 
     internal fun open(page: Page) {
@@ -571,6 +623,14 @@ class MainActivity : Activity() {
                 }
                 if (headers.isEmpty()) player.setDataSource(this@MainActivity, uri) else player.setDataSource(this@MainActivity, uri, headers)
                 player.setSurface(if (video) surface else null)
+                player.setOnVideoSizeChangedListener { _, width, height ->
+                    if (current != token || width <= 0 || height <= 0) return@setOnVideoSizeChangedListener
+                    runOnUiThread {
+                        pictureWidth = width
+                        pictureHeight = height
+                        fitPicture()
+                    }
+                }
                 player.setOnPreparedListener {
                     if (current != token) return@setOnPreparedListener
                     ready = true
