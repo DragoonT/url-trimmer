@@ -469,7 +469,8 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
         reportDownload("Starting · 0%", 0f)
         Thread {
             try {
-                PhoneDownload.initEngine(applicationContext)
+                reportDownload("Updating downloader…", 0.01f)
+                PhoneDownload.refreshEngine(applicationContext)
                 val items = pages.flatMap { PhoneDownload.items(it, audio, maxHeight, cookie, cookiesFile) }
                 val folder = stagingDownloadDir()
                 val saved = mutableListOf<Pair<Track, String>>()

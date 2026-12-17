@@ -14,6 +14,7 @@ Android/.gradle/
 Android/app/build/
 Android/dist/
 Android/local.properties
+Android/app/built-at.txt
 iOS/dist/
 # Atomic cookie writes may be left behind after an interrupted process
 cookies/*.tmp

@@ -55,6 +55,22 @@ object PhoneDownload {
         }
     }
 
+    /**
+     * The copy shipped inside youtubedl-android 0.18.1 is yt-dlp 2025.11.12.
+     * YouTube rejects that build (403 / "page needs to be reloaded"). Replace it
+     * with the current official stable release, at most once a week.
+     */
+    fun refreshEngine(context: Context) {
+        initEngine(context)
+        ensureEngine()
+        val stamp = File(context.noBackupFilesDir, "ytdlp-stable-refreshed.txt")
+        val week = 7L * 24 * 60 * 60 * 1000
+        if (stamp.exists() && System.currentTimeMillis() - stamp.lastModified() < week) return
+        val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+        Log.i(TAG, "yt-dlp update: $status ${YoutubeDL.getInstance().versionName(context)}")
+        stamp.writeText("${status ?: "ok"}\n${YoutubeDL.getInstance().versionName(context).orEmpty()}\n")
+    }
+
     fun items(
         pageUrl: String,
         audio: Boolean,
@@ -98,12 +114,12 @@ object PhoneDownload {
         ensureEngine()
         val request = YoutubeDLRequest(pageUrl)
         applyAuth(request, cookie, cookiesFile)
-        applyYoutube(request, pageUrl)
+        request.addOption("--no-update")
         request.addOption("--no-playlist")
         val info = try {
             YoutubeDL.getInstance().getInfo(request)
         } catch (error: Exception) {
-            error(error.message?.takeIf { it.isNotBlank() } ?: "Couldn't read that page with yt-dlp")
+            error(shortYtdlpError(error, "Couldn't read that page"))
         }
         val title = info.title?.takeIf { it.isNotBlank() }
             ?: pageUrl.substringBefore('?').substringAfterLast('/').ifBlank { "Download" }
@@ -139,10 +155,11 @@ object PhoneDownload {
         request.addOption("--add-header", "User-Agent:$CHROME")
     }
 
-    /** Avoid the player-client URLs that googlevideo rejects with 403. */
-    private fun applyYoutube(request: YoutubeDLRequest, url: String) {
-        if (!url.contains("youtube.com") && !url.contains("youtu.be")) return
-        request.addOption("--extractor-args", "youtube:player_client=tv,web_safari,android")
+    private fun shortYtdlpError(error: Exception, fallback: String): String {
+        val text = error.message.orEmpty()
+        val line = text.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("ERROR:") }
+            ?: text.lineSequence().map { it.trim() }.lastOrNull { it.isNotBlank() && !it.startsWith("WARNING:") }
+        return line?.removePrefix("ERROR:")?.trim()?.take(220)?.ifBlank { null } ?: fallback
     }
 
     fun catalog(pageUrl: String, cookie: String?): List<Pair<String, String>> {
@@ -410,7 +427,7 @@ object PhoneDownload {
         val template = File(dir, "$token.%(ext)s").absolutePath
         val request = YoutubeDLRequest(item.url)
         applyAuth(request, item.cookieHeader, item.cookiesFile?.let { File(it) })
-        applyYoutube(request, item.url)
+        request.addOption("--no-update")
         request.addOption("--no-mtime")
         request.addOption("--no-playlist")
         request.addOption("-o", template)
@@ -437,7 +454,7 @@ object PhoneDownload {
                 if (fraction > 0f) onProgress(fraction)
             }
         } catch (error: Exception) {
-            error(error.message?.takeIf { it.isNotBlank() } ?: "yt-dlp could not download that link")
+            error(shortYtdlpError(error, "yt-dlp could not download that link"))
         }
         val produced = dir.listFiles()
             ?.filter { it.isFile && it.name.startsWith(token) }
