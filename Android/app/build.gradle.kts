@@ -14,7 +14,7 @@ android {
         applicationId = "com.dragoon.trimplaylist"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
+        versionCode = 27
         versionName = "0.1.23"
         // Same release name can still install over an older 0.1.20 because this code is higher.
         // BUILT_AT lets the update check notice a newer file when the version text did not change.

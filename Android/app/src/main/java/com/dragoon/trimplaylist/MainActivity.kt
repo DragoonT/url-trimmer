@@ -102,6 +102,22 @@ class MainActivity : Activity() {
     internal val history = ArrayDeque<Page>()
     internal var fullscreen = false
     internal var fullscreenChrome: View? = null
+    internal var playerStage: FrameLayout? = null
+    internal var playerBelow: View? = null
+    internal var playerClockLine: TextView? = null
+    internal var playerFullButton: TextView? = null
+    internal var playerVideoTitle: TextView? = null
+    internal var playerUnlock: TextView? = null
+    internal var holdPortraitPlayer = false
+    internal var screenLocked = false
+    internal var playbackSpeed = 1f
+    internal var sleepMinutes = 0
+    internal val sleepStop = Runnable {
+        sleepMinutes = 0
+        engine.pause(fromUser = true)
+        toast("Sleep timer")
+        refreshChrome()
+    }
     internal var pictureWidth = 0
     internal var pictureHeight = 0
     internal val hideFullscreenChrome = Runnable { fullscreenChrome?.visibility = View.GONE }
@@ -327,25 +343,32 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val track = library.current().tracks.getOrNull(library.currentTrack)
-        if (track?.video != true || history.lastOrNull() != Page.PLAYER) return
+        if (track?.video != true || history.lastOrNull() != Page.PLAYER || screenLocked) return
         val landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-        if (landscape == fullscreen) return
-        fullscreen = landscape
-        show()
+        if (!landscape) holdPortraitPlayer = false
+        if (!holdPortraitPlayer) fullscreen = landscape
+        if (playerStage != null) applyVideoLayout() else show()
     }
 
     internal fun enterFullscreen() {
+        holdPortraitPlayer = false
+        screenLocked = false
         fullscreen = true
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        show()
+        if (playerStage != null) {
+            applyVideoLayout()
+            revealFullscreenChrome()
+        } else {
+            show()
+        }
     }
 
     internal fun exitFullscreen() {
+        screenLocked = false
+        holdPortraitPlayer = true
+        fullscreen = false
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val track = library.current().tracks.getOrNull(library.currentTrack)
-        fullscreen = landscape && track?.video == true && history.lastOrNull() == Page.PLAYER
-        show()
+        if (playerStage != null) applyVideoLayout() else show()
     }
 
     /** Tap shows the transport bar. It hides again on its own, the way YouTube does. */
@@ -357,6 +380,10 @@ class MainActivity : Activity() {
     }
 
     internal fun toggleFullscreenChrome() {
+        if (screenLocked) {
+            playerUnlock?.visibility = if (playerUnlock?.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            return
+        }
         val chrome = fullscreenChrome ?: return
         if (chrome.visibility == View.VISIBLE) {
             shell.removeCallbacks(hideFullscreenChrome)
@@ -430,6 +457,7 @@ class MainActivity : Activity() {
             val track = library.current().tracks.getOrNull(library.currentTrack)
             if (page == Page.PLAYER) {
                 playerTitle?.text = track?.title ?: "Select a track"
+                playerVideoTitle?.text = track?.title ?: ""
                 playerArtist?.text = track?.let { trackLine(it) } ?: " "
             }
             refreshChrome()
@@ -441,6 +469,12 @@ class MainActivity : Activity() {
     internal fun show() {
         shell.removeCallbacks(hideFullscreenChrome)
         fullscreenChrome = null
+        playerStage = null
+        playerBelow = null
+        playerClockLine = null
+        playerFullButton = null
+        playerVideoTitle = null
+        playerUnlock = null
         playerSeek = null
         playerTime = null
         playerTotal = null
@@ -638,6 +672,7 @@ class MainActivity : Activity() {
                     streamRetries = 0
                     if (videoMode) try { player.setSurface(surface) } catch (_: IllegalStateException) {}
                     applyVolume()
+                    applySpeed()
                     if (seekMs > 0) it.seekTo(seekMs)
                     if (autoplay && wantPlay) it.start()
                     onChange?.invoke()
@@ -728,6 +763,16 @@ class MainActivity : Activity() {
         fun position() = try { if (ready) player.currentPosition else library.positionMs } catch (_: IllegalStateException) { 0 }
         fun duration() = try { if (ready) player.duration.coerceAtLeast(0) else 0 } catch (_: IllegalStateException) { 0 }
         fun playing() = try { ready && player.isPlaying } catch (_: IllegalStateException) { false }
+        fun applySpeed() {
+            if (!ready) return
+            try {
+                val playingNow = player.isPlaying
+                player.playbackParams = player.playbackParams.setSpeed(playbackSpeed)
+                if (!playingNow) player.pause()
+            } catch (_: Exception) {
+            }
+        }
+
         fun applyVolume() {
             if (!ready) return
             val effective = (volume * trackGain).coerceIn(0.5f, 5f)

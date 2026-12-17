@@ -12,7 +12,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -70,7 +72,7 @@ import org.json.JSONObject
 
 internal fun MainActivity.playerPage(): View {
         val track = library.current().tracks.getOrNull(library.currentTrack)
-        if (fullscreen && track?.video == true) return fullscreenPlayer(track)
+        if (track?.video == true) return videoPlayer(track)
         val root = column(px(18), px(12), px(18), px(16)).apply { setBackgroundColor(cardBg()) }
         val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(ghost("⌄") { onBackPressed() })
@@ -246,6 +248,8 @@ internal fun MainActivity.refreshClock() {
             playerSeek?.progress = (position * 1000L / duration).toInt().coerceIn(0, 1000)
             playerTime?.text = formatTime(position)
             playerTotal?.text = formatTime(duration)
+            val quality = playbackQuality.takeIf { it.isNotBlank() && it != "Source" } ?: playbackQuality
+            playerClockLine?.text = "${formatTime(position)} / ${formatTime(duration)} • $quality"
         }
         val playing = engine.playing()
         playerPlay?.kind = if (playing) "pause" else "play"
@@ -624,39 +628,126 @@ internal fun MainActivity.qualityMenu() {
         }
     }
 
-/** Edge-to-edge picture. Controls sit on top and hide until the next tap. */
-internal fun MainActivity.fullscreenPlayer(track: Track): View {
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+/** One player for portrait and landscape. Fullscreen only resizes this view. */
+internal fun MainActivity.videoPlayer(track: Track): View {
+        val root = column(0, 0, 0, 0).apply { setBackgroundColor(pageBg()) }
+        val stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        playerStage = stage
         videoHost = videoFrame(MATCH)
-        root.addView(videoHost, FrameLayout.LayoutParams(MATCH, MATCH))
+        stage.addView(videoHost, FrameLayout.LayoutParams(MATCH, MATCH))
+        val chrome = youtubeChrome(track)
+        fullscreenChrome = chrome
+        stage.addView(chrome, FrameLayout.LayoutParams(MATCH, MATCH))
+        playerUnlock = TextView(this).apply {
+            text = "Unlock"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setPadding(px(18), px(10), px(18), px(10))
+            background = rounded(Color.argb(180, 0, 0, 0), 20)
+            visibility = View.GONE
+            setOnClickListener {
+                screenLocked = false
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                visibility = View.GONE
+                revealFullscreenChrome()
+            }
+        }
+        stage.addView(playerUnlock, FrameLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.CENTER })
+        val stageLp = if (fullscreen) LinearLayout.LayoutParams(MATCH, 0, 1f) else LinearLayout.LayoutParams(MATCH, videoStripHeight())
+        root.addView(stage, stageLp)
+        val below = column(px(16), px(16), px(16), px(18)).apply { setBackgroundColor(pageBg()) }
+        playerTitle = label(track.title, 18f, ink(), true)
+        below.addView(playerTitle)
+        playerArtist = muted(track.let { trackLine(it) })
+        below.addView(playerArtist)
+        below.addView(TextView(this).apply {
+            text = "QUEUE"
+            setTextColor(ink())
+            textSize = 13f
+            setPadding(0, px(18), 0, px(8))
+            setOnClickListener { open(Page.QUEUE) }
+        })
+        below.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        playerBelow = below
+        root.addView(below)
+        root.post {
+            fitPicture()
+            revealFullscreenChrome()
+        }
+        return root
+    }
+
+internal fun MainActivity.videoStripHeight(): Int {
+        val width = resources.displayMetrics.widthPixels
+        return (width * 9f / 16f).toInt().coerceAtLeast(px(180))
+    }
+
+internal fun MainActivity.applyVideoLayout() {
+        val stage = playerStage ?: return
+        val lp = stage.layoutParams as? LinearLayout.LayoutParams ?: return
+        if (fullscreen) {
+            lp.height = 0
+            lp.weight = 1f
+            playerBelow?.visibility = View.GONE
+        } else {
+            lp.height = videoStripHeight()
+            lp.weight = 0f
+            playerBelow?.visibility = View.VISIBLE
+        }
+        stage.layoutParams = lp
+        playerVideoTitle?.visibility = if (fullscreen) View.VISIBLE else View.GONE
+        playerFullButton?.text = if (fullscreen) "↙" else "⛶"
+        applyFullscreenSystem(fullscreen && history.lastOrNull() == Page.PLAYER)
+        stage.post { fitPicture() }
+    }
+
+internal fun MainActivity.youtubeChrome(track: Track): View {
         val chrome = FrameLayout(this)
         val top = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(8), px(12), px(8), px(8))
-            setBackgroundColor(Color.argb(150, 0, 0, 0))
+            setPadding(px(6), px(10), px(6), px(4))
+            setBackgroundColor(Color.argb(120, 0, 0, 0))
         }
         top.addView(ghost("⌄") {
-            exitFullscreen()
+            if (fullscreen) exitFullscreen() else onBackPressed()
         }.apply { setTextColor(Color.WHITE) })
-        playerTitle = label(track.title, 16f, Color.WHITE, true)
-        top.addView(playerTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
-        playerQuality = ghost(playbackQuality) {
-            qualityMenu()
-            revealFullscreenChrome()
-        }.apply { setTextColor(Color.WHITE) }
-        top.addView(playerQuality)
-        chrome.addView(top, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
-        val bottom = column(px(12), px(8), px(12), px(16)).apply {
-            setBackgroundColor(Color.argb(150, 0, 0, 0))
+        playerVideoTitle = label(track.title, 15f, Color.WHITE, true).apply {
+            visibility = if (fullscreen) View.VISIBLE else View.GONE
+            maxLines = 1
         }
-        val times = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        playerTime = label("0:00", 13f, Color.WHITE, false)
-        playerTotal = label("0:00", 13f, Color.WHITE, false)
+        top.addView(playerVideoTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
+        top.addView(ghost("⚙") {
+            shell.removeCallbacks(hideFullscreenChrome)
+            playerSettingsMenu()
+        }.apply { setTextColor(Color.WHITE) })
+        chrome.addView(top, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
+        val center = row().apply { gravity = Gravity.CENTER }
+        center.addView(iconButton("prev", false, false) { step(-1); revealFullscreenChrome() })
+        playerPlay = iconButton(if (engine.playing()) "pause" else "play", true, false) {
+            togglePlay()
+            revealFullscreenChrome()
+        }
+        center.addView(playerPlay)
+        center.addView(iconButton("next", false, false) { step(1); revealFullscreenChrome() })
+        chrome.addView(center, FrameLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.CENTER })
+        val bottom = column(px(12), px(6), px(8), px(10)).apply {
+            setBackgroundColor(Color.argb(120, 0, 0, 0))
+        }
+        val meta = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        playerClockLine = label("0:00 / 0:00 • $playbackQuality", 13f, Color.WHITE, false)
+        meta.addView(playerClockLine, LinearLayout.LayoutParams(0, WRAP, 1f))
+        playerFullButton = ghost(if (fullscreen) "↙" else "⛶") {
+            if (fullscreen) exitFullscreen() else enterFullscreen()
+        }.apply { setTextColor(Color.WHITE); textSize = 20f }
+        meta.addView(playerFullButton)
+        bottom.addView(meta)
         playerSeek = SeekBar(this).apply {
             max = 1000
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
-                    if (fromUser) playerTime?.text = formatTime((value / 1000f * engine.duration()).toInt())
+                    if (!fromUser) return
+                    val clock = formatTime((value / 1000f * engine.duration()).toInt())
+                    playerClockLine?.text = "$clock / ${formatTime(engine.duration())} • $playbackQuality"
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) {
                     seeking = true
@@ -669,27 +760,63 @@ internal fun MainActivity.fullscreenPlayer(track: Track): View {
                 }
             })
         }
-        times.addView(playerTime)
-        times.addView(playerSeek, LinearLayout.LayoutParams(0, WRAP, 1f))
-        times.addView(playerTotal)
-        bottom.addView(times)
-        val controls = row().apply { gravity = Gravity.CENTER; setPadding(0, px(4), 0, 0) }
-        controls.addView(iconButton("prev", false, false) { step(-1); revealFullscreenChrome() })
-        playerPlay = iconButton(if (engine.playing()) "pause" else "play", true, false) {
-            togglePlay()
-            revealFullscreenChrome()
-        }
-        controls.addView(playerPlay)
-        controls.addView(iconButton("next", false, false) { step(1); revealFullscreenChrome() })
-        bottom.addView(controls)
+        bottom.addView(playerSeek)
         chrome.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.BOTTOM })
-        fullscreenChrome = chrome
-        root.addView(chrome, FrameLayout.LayoutParams(MATCH, MATCH))
-        root.post {
-            fitPicture()
+        return chrome
+    }
+
+internal fun MainActivity.playerSettingsMenu() {
+        val speed = if (playbackSpeed == 1f) "1x" else "${playbackSpeed}x"
+        val sleep = if (sleepMinutes == 0) "Off" else "$sleepMinutes min"
+        appChoices(
+            "Settings",
+            arrayOf(
+                "Quality          $playbackQuality",
+                "Playback speed   $speed",
+                "Lock screen",
+                "Sleep timer      $sleep",
+            ),
+        ) { which ->
+            when (which) {
+                0 -> qualityMenu()
+                1 -> speedMenu()
+                2 -> lockPlayer()
+                3 -> sleepMenu()
+            }
+        }
+    }
+
+internal fun MainActivity.speedMenu() {
+        val labels = arrayOf("0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x")
+        val values = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+        appChoices("Playback speed", labels) { which ->
+            playbackSpeed = values[which]
+            engine.applySpeed()
             revealFullscreenChrome()
         }
-        return root
+    }
+
+internal fun MainActivity.lockPlayer() {
+        screenLocked = true
+        requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        shell.removeCallbacks(hideFullscreenChrome)
+        fullscreenChrome?.visibility = View.GONE
+        playerUnlock?.visibility = View.VISIBLE
+    }
+
+internal fun MainActivity.sleepMenu() {
+        val labels = arrayOf("Off", "15 min", "30 min", "45 min", "60 min")
+        val minutes = intArrayOf(0, 15, 30, 45, 60)
+        appChoices("Sleep timer", labels) { which ->
+            shell.removeCallbacks(sleepStop)
+            sleepMinutes = minutes[which]
+            if (sleepMinutes > 0) shell.postDelayed(sleepStop, sleepMinutes * 60_000L)
+            revealFullscreenChrome()
+        }
     }
 
 /** Keep the picture's shape and let it fill the screen the way a player does. */
@@ -751,8 +878,8 @@ internal fun MainActivity.videoFrame(height: Int): FrameLayout {
             } catch (_: Exception) {
             }
         }
-        frame.addView(texture, FrameLayout.LayoutParams(MATCH, if (height == MATCH) MATCH else height))
-        texture.setOnClickListener(if (fullscreen) View.OnClickListener { toggleFullscreenChrome() } else null)
+        frame.addView(texture, FrameLayout.LayoutParams(MATCH, MATCH))
+        texture.setOnClickListener { toggleFullscreenChrome() }
         if (texture.isAvailable) {
             val st = texture.surfaceTexture
             if (st != null) {
