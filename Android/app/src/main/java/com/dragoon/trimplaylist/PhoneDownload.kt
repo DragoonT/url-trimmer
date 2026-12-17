@@ -62,14 +62,20 @@ object PhoneDownload {
         cookie: String?,
         cookiesFile: File? = null,
     ): List<Item> {
+        val youtube = pageUrl.contains("youtube.com") || pageUrl.contains("youtu.be")
+        if (!youtube) return listOf(genericItem(pageUrl, audio, maxHeight, cookie, cookiesFile))
+        // Browser playback still works when this direct googlevideo link returns 403.
+        // Save through yt-dlp, the same way the Windows app does.
         val list = Regex("[?&]list=([A-Za-z0-9_-]+)").find(pageUrl)?.groupValues?.get(1)
-        val ids = when {
-            list != null && (pageUrl.contains("youtube.com") || pageUrl.contains("youtu.be")) -> playlistIds(list, cookie)
-            pageUrl.contains("youtube.com") || pageUrl.contains("youtu.be") -> listOf(videoId(pageUrl) ?: error("That YouTube link has no video"))
-            else -> return listOf(genericItem(pageUrl, audio, maxHeight, cookie, cookiesFile))
+        val pages = if (list != null) {
+            playlistIds(list, cookie).map { watchUrl(it) }
+        } else {
+            listOf(watchUrl(videoId(pageUrl) ?: error("That YouTube link has no video")))
         }
-        return ids.map { stream(it, audio, maxHeight, cookie) }
+        return pages.map { ytdlpItem(it, audio, maxHeight, cookie, cookiesFile) }
     }
+
+    private fun watchUrl(id: String) = "https://www.youtube.com/watch?v=$id"
 
     private fun genericItem(
         pageUrl: String,
@@ -92,6 +98,7 @@ object PhoneDownload {
         ensureEngine()
         val request = YoutubeDLRequest(pageUrl)
         applyAuth(request, cookie, cookiesFile)
+        applyYoutube(request, pageUrl)
         request.addOption("--no-playlist")
         val info = try {
             YoutubeDL.getInstance().getInfo(request)
@@ -130,6 +137,12 @@ object PhoneDownload {
             request.addOption("--add-header", "Cookie:$cookie")
         }
         request.addOption("--add-header", "User-Agent:$CHROME")
+    }
+
+    /** Avoid the player-client URLs that googlevideo rejects with 403. */
+    private fun applyYoutube(request: YoutubeDLRequest, url: String) {
+        if (!url.contains("youtube.com") && !url.contains("youtu.be")) return
+        request.addOption("--extractor-args", "youtube:player_client=tv,web_safari,android")
     }
 
     fun catalog(pageUrl: String, cookie: String?): List<Pair<String, String>> {
@@ -397,6 +410,7 @@ object PhoneDownload {
         val template = File(dir, "$token.%(ext)s").absolutePath
         val request = YoutubeDLRequest(item.url)
         applyAuth(request, item.cookieHeader, item.cookiesFile?.let { File(it) })
+        applyYoutube(request, item.url)
         request.addOption("--no-mtime")
         request.addOption("--no-playlist")
         request.addOption("-o", template)
