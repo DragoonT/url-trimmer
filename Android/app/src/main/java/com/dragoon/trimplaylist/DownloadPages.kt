@@ -111,7 +111,7 @@ internal fun MainActivity.urlPage(): View {
             show()
         }
         drop(form, "Format", listOf("MP4 video", "MP3 music"), downloadFormat) { downloadFormat = it; saveTrim(); show() }
-        if (downloadFormat == 0) drop(form, "Video quality", listOf("Best available", "1080", "720", "480", "360"), downloadQuality) { downloadQuality = it; saveTrim() }
+        if (downloadFormat == 0) drop(form, "Video quality", listOf("Best this phone can play", "1080", "720", "480", "360"), downloadQuality) { downloadQuality = it; saveTrim() }
         else drop(form, "MP3 quality", listOf("Best quality (VBR)", "320 kbps", "256 kbps", "192 kbps", "128 kbps", "96 kbps", "64 kbps"), downloadAudio) { downloadAudio = it; saveTrim() }
         if (downloadType == 1) form.addView(muted("Playlist downloads always use Full mode and each video’s original title."))
         val name = field("Use original title").remember(draftName) { draftName = it }
@@ -461,8 +461,9 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
         downloadBusy = true
         downloadCleared = false
         val audio = downloadFormat == 1
-        val heights = intArrayOf(0, 1080, 720, 480, 360)
-        val maxHeight = heights.getOrElse(downloadQuality) { 0 }
+        val cap = watchHeight()
+        val heights = intArrayOf(cap, minOf(1080, cap), minOf(720, cap), minOf(480, cap), minOf(360, cap))
+        val maxHeight = heights.getOrElse(downloadQuality) { cap }
         val cookieHost = if (pages.firstOrNull()?.contains("youtu") == true) "www.youtube.com" else (Uri.parse(pages.firstOrNull().orEmpty()).host ?: "youtube.com")
         val cookie = authCookieHeader(cookieHost)
         val cookiesFile = authCookiesFile(pages.firstOrNull().orEmpty())

@@ -23,9 +23,11 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaCodecList
 import android.media.MediaMetadata
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
+import android.os.ParcelFileDescriptor
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.Uri
@@ -281,6 +283,78 @@ internal fun MainActivity.isLocalTrack(track: Track): Boolean {
             (uri.startsWith("/") && !uri.startsWith("//"))
     }
 
+/** Tallest H.264 picture this phone's player can show. 4K stays black on a 1080p decoder. */
+internal fun MainActivity.watchHeight(): Int {
+        var max = 0
+        val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+        for (info in codecs.codecInfos) {
+            if (info.isEncoder || "video/avc" !in info.supportedTypes) continue
+            val upper = info.getCapabilitiesForType("video/avc").videoCapabilities?.supportedHeights?.upper ?: continue
+            if (upper > max) max = upper
+        }
+        if (max <= 0) return 1080
+        return minOf(max, 1080)
+    }
+
+private fun MainActivity.probeVideo(uri: Uri): Pair<Int, String> {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, uri)
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val mime = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE).orEmpty()
+            height to mime
+        } catch (_: Exception) {
+            0 to ""
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
+        }
+    }
+
+internal fun MainActivity.videoNeedsScale(uri: Uri): Boolean {
+        val (height, mime) = probeVideo(uri)
+        if (height > watchHeight()) return true
+        val kind = mime.lowercase()
+        return kind.contains("av01") || kind.contains("vp9") || kind.contains("vp09")
+    }
+
+/** Make a 1080p H.264 copy so an existing 4K file still has a picture. */
+internal fun MainActivity.scaleVideoForPhone(uri: Uri, cap: Int): Uri {
+        val ffmpeg = File(applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        if (!ffmpeg.exists()) return uri
+        val folder = File(cacheDir, "watch").apply { mkdirs() }
+        val out = File(folder, "h$cap-${uri.toString().hashCode()}.mp4")
+        if (out.exists() && out.length() > 100_000L) return Uri.fromFile(out)
+        val descriptor = try {
+            contentResolver.openFileDescriptor(uri, "r")
+        } catch (_: Exception) {
+            null
+        } ?: return uri
+        descriptor.use { pfd ->
+            val cmd = listOf(
+                ffmpeg.absolutePath,
+                "-y",
+                "-i", "/proc/self/fd/${pfd.fd}",
+                "-vf", "scale=-2:$cap",
+                "-c:v", "libx264",
+                "-preset", "veryfast",
+                "-crf", "23",
+                "-c:a", "aac",
+                "-b:a", "160k",
+                "-movflags", "+faststart",
+                out.absolutePath,
+            )
+            val process = ProcessBuilder(cmd).redirectErrorStream(true).start()
+            val log = process.inputStream.bufferedReader().readText()
+            val code = process.waitFor()
+            if (code != 0 || !out.exists() || out.length() < 1000L) {
+                out.delete()
+                android.util.Log.e("TrimPlaylist", "scale failed: $log")
+                return uri
+            }
+        }
+        return Uri.fromFile(out)
+    }
+
 /** Restore last track + time after app reopen (paused), matching PC resume behavior. */
 internal fun MainActivity.restorePlaybackSession() {
         if (sessionRestored) return
@@ -316,7 +390,19 @@ internal fun MainActivity.play(index: Int, seekMs: Int, autoplay: Boolean = true
             streamHeaders = emptyMap()
             streamPageUri = ""
             streamAudioOnly = false
-            beginPlay(index, Uri.parse(track.uri), track.video, seekMs, online = false, autoplay = autoplay, previousVideo = previousVideo)
+            val source = Uri.parse(track.uri)
+            if (track.video && videoNeedsScale(source)) {
+                val cap = watchHeight()
+                toast("This phone plays up to ${cap}p. Preparing a copy…")
+                thread {
+                    val playable = scaleVideoForPhone(source, cap)
+                    runOnUiThread {
+                        beginPlay(index, playable, true, seekMs, online = false, autoplay = autoplay, previousVideo = previousVideo)
+                    }
+                }
+                return
+            }
+            beginPlay(index, source, track.video, seekMs, online = false, autoplay = autoplay, previousVideo = previousVideo)
             return
         }
         if (track.kind == "online" && (track.uri.contains("youtube.com") || track.uri.contains("youtu.be"))) {

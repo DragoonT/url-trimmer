@@ -342,11 +342,16 @@ class MainActivity : Activity() {
         if (requestCode == PICK_COOKIE) importCookie(data.data)
     }
 
-    /** Redraw playlist UI without tearing down active playback (Add download used to stop music). */
+    /** Redraw the list in place. Playback stays up; the player page is not rebuilt. */
     internal fun refreshAfterPlaylistChange() {
+        val page = history.lastOrNull()
+        if (page == Page.DETAIL || page == Page.LIST || page == Page.QUEUE) {
+            show()
+            return
+        }
         if (engine.ready || engine.playing()) {
             val track = library.current().tracks.getOrNull(library.currentTrack)
-            if (history.lastOrNull() == Page.PLAYER) {
+            if (page == Page.PLAYER) {
                 playerTitle?.text = track?.title ?: "Select a track"
                 playerArtist?.text = track?.let { trackLine(it) } ?: " "
             }

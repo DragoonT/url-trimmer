@@ -437,15 +437,15 @@ object PhoneDownload {
             request.addOption("--audio-format", "m4a")
             request.addOption("--audio-quality", "0")
         } else {
-            val height = item.maxHeight
-            val format = if (height > 0) {
-                "bv*[height<=$height]+ba/b[height<=$height]/bv*+ba/b"
-            } else {
-                "bv*+ba/bv+ba/b"
-            }
+            val height = if (item.maxHeight > 0) item.maxHeight else 1080
+            // H.264 in an MP4. 4K VP9/AV1 plays as a blank picture in Android's player.
+            val format = "bv*[vcodec^=avc1][height<=$height]+ba[acodec^=mp4a]/" +
+                "bv*[vcodec^=avc1][height<=$height]+ba/" +
+                "b[vcodec^=avc1][height<=$height]/" +
+                "bv*[height<=$height]+ba/b[height<=$height]"
             request.addOption("-f", format)
             request.addOption("--merge-output-format", "mp4")
-            if (height > 0) request.addOption("-S", "res:$height,codec:h264,codec:vp9,codec:av01")
+            request.addOption("-S", "res:$height,codec:h264")
         }
         onProgress(0.02f)
         try {
