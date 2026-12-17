@@ -163,8 +163,9 @@ if (-not $apk) { throw "APK not found in app\build\outputs\apk\debug" }
 
 New-Item -ItemType Directory -Force "dist" | Out-Null
 Copy-Item $apk.FullName "dist\TrimPlaylist-Android.apk" -Force
+# Phone APKs are release assets. Do not replace the Pages stub; GitHub rejects blobs near 100MB.
 $docsApk = Join-Path $Root "docs\downloads\Android\TrimPlaylist-Android.apk"
-if (Test-Path (Split-Path $docsApk -Parent)) {
+if ((Test-Path (Split-Path $docsApk -Parent)) -and $apk.Length -lt 20MB) {
   Copy-Item $apk.FullName $docsApk -Force
 }
 
