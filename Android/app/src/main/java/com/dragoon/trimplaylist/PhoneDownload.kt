@@ -177,7 +177,18 @@ object PhoneDownload {
         return listOf(title to "https://www.youtube.com/watch?v=$id")
     }
 
-    data class Stream(val url: String, val headers: Map<String, String>)
+    data class Stream(val url: String, val headers: Map<String, String>, val label: String = "")
+
+    private data class CachedStream(val stream: Stream, val at: Long)
+    private val streamCache = HashMap<String, CachedStream>()
+
+    private fun streamKey(pageUrl: String, audio: Boolean, maxHeight: Int) = "$pageUrl|$audio|$maxHeight"
+
+    fun cachedStream(pageUrl: String, audio: Boolean, maxHeight: Int): Stream? {
+        val hit = streamCache[streamKey(pageUrl, audio, maxHeight)] ?: return null
+        if (System.currentTimeMillis() - hit.at > 3L * 60 * 60 * 1000) return null
+        return hit.stream
+    }
 
     /** One file the phone player can open. 4K and split streams stay blank or silent. */
     fun playback(
@@ -190,7 +201,8 @@ object PhoneDownload {
     ): Stream {
         val youtube = pageUrl.contains("youtube.com") || pageUrl.contains("youtu.be")
         if (!youtube) return Stream(pageUrl, emptyMap())
-        refreshEngine(context)
+        cachedStream(pageUrl, audio, maxHeight)?.let { return it }
+        initEngine(context)
         val id = videoId(pageUrl) ?: error("That YouTube link has no video")
         val request = YoutubeDLRequest(watchUrl(id))
         applyAuth(request, cookie, cookiesFile)
@@ -218,7 +230,15 @@ object PhoneDownload {
         info.httpHeaders?.forEach { (key, value) ->
             if (!value.isNullOrBlank()) headers[key] = value
         }
-        return Stream(url, headers)
+        val label = when {
+            info.height > 0 -> "${info.height}p"
+            !info.resolution.isNullOrBlank() -> info.resolution.orEmpty()
+            audio -> "Audio"
+            else -> "Source"
+        }
+        val stream = Stream(url, headers, label)
+        streamCache[streamKey(pageUrl, audio, maxHeight)] = CachedStream(stream, System.currentTimeMillis())
+        return stream
     }
 
     data class Info(val title: String, val artist: String, val durationMs: Int, val thumbUrl: String)

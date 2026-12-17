@@ -12,7 +12,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -113,6 +115,8 @@ class MainActivity : Activity() {
     internal var draftEnd = ""
     internal var draftVolume = "1"
     internal var playbackQuality = "Source"
+    internal var chosenHeight = 0
+    internal var playerQuality: TextView? = null
     internal var dark = true
     internal var notesOn = true
     internal var dragAnchor = 0f
@@ -178,6 +182,7 @@ class MainActivity : Activity() {
         engine = Engine()
         engine.onChange = { refreshChrome() }
         PhoneDownload.initEngine(applicationContext)
+        thread { runCatching { PhoneDownload.refreshEngine(applicationContext) } }
         session = MediaSession(this, "TrimPlaylist")
         session.setCallback(object : MediaSession.Callback() {
             override fun onPlay() { runOnUiThread { if (!engine.playing()) togglePlay() } }
@@ -313,6 +318,30 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val track = library.current().tracks.getOrNull(library.currentTrack)
+        if (track?.video != true || history.lastOrNull() != Page.PLAYER) return
+        val landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (landscape == fullscreen) return
+        fullscreen = landscape
+        show()
+    }
+
+    internal fun enterFullscreen() {
+        fullscreen = true
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        show()
+    }
+
+    internal fun exitFullscreen() {
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val track = library.current().tracks.getOrNull(library.currentTrack)
+        fullscreen = landscape && track?.video == true && history.lastOrNull() == Page.PLAYER
+        show()
+    }
+
     @Deprecated("Phone back stack")
     override fun onBackPressed() {
         if (navPanel.visibility == View.VISIBLE) {
@@ -320,8 +349,7 @@ class MainActivity : Activity() {
             return
         }
         if (fullscreen) {
-            fullscreen = false
-            show()
+            exitFullscreen()
             return
         }
         if (history.size > 1) {

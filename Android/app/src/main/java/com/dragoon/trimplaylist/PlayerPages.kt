@@ -74,14 +74,15 @@ internal fun MainActivity.playerPage(): View {
         top.addView(ghost("⌄") { onBackPressed() })
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         if (track?.video == true && !fullscreen) {
-            top.addView(ghost(playbackQuality) { qualityMenu() })
-            top.addView(ghost("Fullscreen") { fullscreen = true; show() })
+            playerQuality = ghost(playbackQuality) { qualityMenu() }
+            top.addView(playerQuality)
+            top.addView(ghost("Fullscreen") { enterFullscreen() })
         }
         root.addView(top)
         if (fullscreen && track?.video == true) {
             videoHost = videoFrame(MATCH)
             root.addView(videoHost, LinearLayout.LayoutParams(MATCH, 0, 1f))
-            root.addView(ghost("Close") { fullscreen = false; show() })
+            root.addView(ghost("Close") { exitFullscreen() })
             return root
         }
         if (track?.video == true) {
@@ -393,6 +394,7 @@ internal fun MainActivity.play(index: Int, seekMs: Int, autoplay: Boolean = true
             val source = Uri.parse(track.uri)
             if (track.video && videoNeedsScale(source)) {
                 val cap = watchHeight()
+                applyStreamQuality("${cap}p")
                 toast("This phone plays up to ${cap}p. Preparing a copy…")
                 thread {
                     val playable = scaleVideoForPhone(source, cap)
@@ -401,6 +403,10 @@ internal fun MainActivity.play(index: Int, seekMs: Int, autoplay: Boolean = true
                     }
                 }
                 return
+            }
+            if (track.video) {
+                val (height, _) = probeVideo(source)
+                if (height > 0) applyStreamQuality("${height}p")
             }
             beginPlay(index, source, track.video, seekMs, online = false, autoplay = autoplay, previousVideo = previousVideo)
             return
@@ -412,17 +418,26 @@ internal fun MainActivity.play(index: Int, seekMs: Int, autoplay: Boolean = true
             streamAudioOnly = !track.video
             library.save()
             refreshChrome()
-            if (autoplay) toast("Opening stream…")
             val audio = !track.video
             val cookie = authCookieHeader("www.youtube.com")
             val cookiesFile = authCookiesFile(track.uri)
-            val cap = watchHeight()
+            val cap = if (chosenHeight > 0) minOf(chosenHeight, watchHeight()) else watchHeight()
+            PhoneDownload.cachedStream(track.uri, audio, cap)?.let { stream ->
+                streamBusy = false
+                trackSwitching = false
+                applyStreamQuality(stream.label)
+                streamHeaders = stream.headers
+                beginPlay(index, Uri.parse(stream.url), track.video, seekMs, online = true, autoplay = autoplay, previousVideo = previousVideo)
+                return
+            }
+            if (autoplay) toast("Opening stream…")
             Thread {
                 try {
                     val stream = PhoneDownload.playback(applicationContext, track.uri, audio, cap, cookie, cookiesFile)
                     runOnUiThread {
                         if (gen != streamGen) return@runOnUiThread
                         streamBusy = false
+                        applyStreamQuality(stream.label)
                         streamHeaders = stream.headers
                         beginPlay(index, Uri.parse(stream.url), track.video, seekMs, online = true, autoplay = autoplay, previousVideo = previousVideo)
                     }
@@ -505,13 +520,14 @@ internal fun MainActivity.retryOnlineStream(fromMs: Int) {
         val audio = streamAudioOnly
         val cookie = authCookieHeader("www.youtube.com")
         val cookiesFile = authCookiesFile(page)
-        val cap = watchHeight()
+        val cap = if (chosenHeight > 0) minOf(chosenHeight, watchHeight()) else watchHeight()
         Thread {
             try {
                 val stream = PhoneDownload.playback(applicationContext, page, audio, cap, cookie, cookiesFile)
                 runOnUiThread {
                     if (gen != streamGen) return@runOnUiThread
                     streamBusy = false
+                    applyStreamQuality(stream.label)
                     streamHeaders = stream.headers
                     val track = library.current().tracks.getOrNull(index) ?: return@runOnUiThread
                     if (isLocalTrack(track)) {
@@ -588,12 +604,27 @@ internal fun MainActivity.onTrackEnded() {
         }
     }
 
+internal fun MainActivity.applyStreamQuality(label: String) {
+        if (label.isBlank()) return
+        playbackQuality = label
+        playerQuality?.text = label
+    }
+
 internal fun MainActivity.qualityMenu() {
-        val options = arrayOf("Source", "1080p", "720p", "480p", "360p")
+        val options = arrayOf("Best", "1080p", "720p", "480p", "360p")
+        val heights = intArrayOf(0, 1080, 720, 480, 360)
         appChoices("Quality", options) { which ->
-            playbackQuality = options[which]
-            toast(if (which == 0) "Playing the file's own quality" else "This file has one copy. Source is its quality.")
-            // Do not rebuild the player page — that used to tear down video and jump the playhead.
+            val cap = heights[which]
+            chosenHeight = cap
+            val track = library.current().tracks.getOrNull(library.currentTrack)
+            if (track?.kind == "online" && (track.uri.contains("youtube.com") || track.uri.contains("youtu.be"))) {
+                applyStreamQuality(options[which])
+                play(library.currentTrack, engine.position().coerceAtLeast(0))
+            } else {
+                val (height, _) = probeVideo(Uri.parse(track?.uri ?: return@appChoices))
+                applyStreamQuality(if (height > 0) "${height}p" else "Source")
+                toast(if (height > 0) "This file is ${height}p" else "This file has one size")
+            }
         }
     }
 
