@@ -1,6 +1,6 @@
 # Trim Playlist for Android
 
-This is the Trim Playlist app for Android, version 0.1.21. Playlists, downloads, trim, and cookie files stay on the phone. Downloads use yt-dlp (via youtubedl-android) so Facebook, Instagram, TikTok, and other sites work like the Windows app — not only YouTube.
+This is the Trim Playlist app for Android, version 0.1.22. Playlists, downloads, trim, and cookie files stay on the phone. Downloads use yt-dlp (via youtubedl-android) so Facebook, Instagram, TikTok, and other sites work like the Windows app — not only YouTube.
 
 ## What you can do
 

@@ -1,10 +1,10 @@
 ﻿{
-  "version": "0.1.21",
-  "built": 1797496827406,
-  "notes": "https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.21",
+  "version": "0.1.22",
+  "built": 1797497097779,
+  "notes": "https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.22",
   "windows": "https://dragoont.github.io/url-trimmer/downloads/Windows/TrimPlaylist-Setup.exe",
   "linux": "https://dragoont.github.io/url-trimmer/downloads/Linux/TrimPlaylist-Linux.tar.gz",
   "other": "https://dragoont.github.io/url-trimmer/downloads/Other-OS/TrimPlaylist-Other-OS.zip",
-  "android": "https://github.com/DragoonT/url-trimmer/releases/download/v0.1.21/TrimPlaylist-0.1.21.apk",
+  "android": "https://github.com/DragoonT/url-trimmer/releases/download/v0.1.22/TrimPlaylist-0.1.22.apk",
   "ios": "https://dragoont.github.io/url-trimmer/downloads/iOS/TrimPlaylist-iOS.ipa"
 }

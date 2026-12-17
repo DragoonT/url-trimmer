@@ -177,13 +177,48 @@ object PhoneDownload {
         return listOf(title to "https://www.youtube.com/watch?v=$id")
     }
 
-    fun playback(pageUrl: String, audio: Boolean, cookie: String?): String {
+    data class Stream(val url: String, val headers: Map<String, String>)
+
+    /** One file the phone player can open. 4K and split streams stay blank or silent. */
+    fun playback(
+        context: Context,
+        pageUrl: String,
+        audio: Boolean,
+        maxHeight: Int,
+        cookie: String?,
+        cookiesFile: File?,
+    ): Stream {
         val youtube = pageUrl.contains("youtube.com") || pageUrl.contains("youtu.be")
-        if (!youtube) return pageUrl
+        if (!youtube) return Stream(pageUrl, emptyMap())
+        refreshEngine(context)
         val id = videoId(pageUrl) ?: error("That YouTube link has no video")
-        // Keep Online as a direct stream (not a saved remux). Prefer progressive MP4
-        // so MediaPlayer can keep playing without mid-stream adaptive failures.
-        return stream(id, audio, 0, cookie, split = false).url
+        val request = YoutubeDLRequest(watchUrl(id))
+        applyAuth(request, cookie, cookiesFile)
+        request.addOption("--no-update")
+        request.addOption("--no-playlist")
+        if (audio) {
+            request.addOption("-f", "ba[ext=m4a]/ba[acodec^=mp4a]/b[ext=mp4]/b")
+        } else {
+            val height = if (maxHeight > 0) maxHeight else 1080
+            request.addOption(
+                "-f",
+                "b[vcodec^=avc1][height<=$height]/b[ext=mp4][height<=$height]/b[height<=$height]/b",
+            )
+        }
+        val info = try {
+            YoutubeDL.getInstance().getInfo(request)
+        } catch (error: Exception) {
+            error(shortYtdlpError(error, "Couldn't open that stream"))
+        }
+        val url = info.url?.takeIf { it.isNotBlank() } ?: error("Couldn't open a stream this phone can play")
+        val headers = linkedMapOf(
+            "User-Agent" to CHROME,
+            "Referer" to "https://www.youtube.com/",
+        )
+        info.httpHeaders?.forEach { (key, value) ->
+            if (!value.isNullOrBlank()) headers[key] = value
+        }
+        return Stream(url, headers)
     }
 
     data class Info(val title: String, val artist: String, val durationMs: Int, val thumbUrl: String)

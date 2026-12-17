@@ -415,14 +415,16 @@ internal fun MainActivity.play(index: Int, seekMs: Int, autoplay: Boolean = true
             if (autoplay) toast("Opening stream…")
             val audio = !track.video
             val cookie = authCookieHeader("www.youtube.com")
+            val cookiesFile = authCookiesFile(track.uri)
+            val cap = watchHeight()
             Thread {
                 try {
-                    val stream = PhoneDownload.playback(track.uri, audio, cookie)
+                    val stream = PhoneDownload.playback(applicationContext, track.uri, audio, cap, cookie, cookiesFile)
                     runOnUiThread {
                         if (gen != streamGen) return@runOnUiThread
                         streamBusy = false
-                        streamHeaders = buildStreamHeaders(cookie)
-                        beginPlay(index, Uri.parse(stream), track.video, seekMs, online = true, autoplay = autoplay, previousVideo = previousVideo)
+                        streamHeaders = stream.headers
+                        beginPlay(index, Uri.parse(stream.url), track.video, seekMs, online = true, autoplay = autoplay, previousVideo = previousVideo)
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
@@ -502,19 +504,21 @@ internal fun MainActivity.retryOnlineStream(fromMs: Int) {
         refreshChrome()
         val audio = streamAudioOnly
         val cookie = authCookieHeader("www.youtube.com")
+        val cookiesFile = authCookiesFile(page)
+        val cap = watchHeight()
         Thread {
             try {
-                val stream = PhoneDownload.playback(page, audio, cookie)
+                val stream = PhoneDownload.playback(applicationContext, page, audio, cap, cookie, cookiesFile)
                 runOnUiThread {
                     if (gen != streamGen) return@runOnUiThread
                     streamBusy = false
-                    streamHeaders = buildStreamHeaders(cookie)
+                    streamHeaders = stream.headers
                     val track = library.current().tracks.getOrNull(index) ?: return@runOnUiThread
                     if (isLocalTrack(track)) {
                         trackSwitching = false
                         return@runOnUiThread
                     }
-                    beginPlay(index, Uri.parse(stream), track.video, fromMs.coerceAtLeast(0), online = true)
+                    beginPlay(index, Uri.parse(stream.url), track.video, fromMs.coerceAtLeast(0), online = true)
                 }
             } catch (error: Exception) {
                 runOnUiThread {
