@@ -1,7 +1,7 @@
 ; Installer for the signed Python runtime. The shortcut starts pythonw.exe.
 
 #define AppName "Trim Playlist"
-#define AppVersion "0.1.0"
+#define AppVersion "0.1.23"
 #define AppPublisher "Trim Playlist"
 #ifndef SourceDir
   #define SourceDir "..\dist\plain-pack\TrimPlaylist"

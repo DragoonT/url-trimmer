@@ -2,7 +2,7 @@
 ;   iscc packaging\TrimPlaylist.iss
 
 #define AppName "Trim Playlist"
-#define AppVersion "0.1.0"
+#define AppVersion "0.1.23"
 #define AppPublisher "Trim Playlist"
 #define AppExeName "TrimPlaylist.exe"
 #ifndef SourceDir

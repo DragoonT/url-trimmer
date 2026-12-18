@@ -29,7 +29,7 @@ For Other OS, install Python 3. On a Mac, unzip it and run `pc/start-macos.comma
 
 ## Phone
 
-The phone apps are version 0.1.0. Android and iPhone and iPad are in the download table above. Building them is described in the [Android](Android/README.md) and [iOS](iOS/README.md) pages.
+Windows, Other OS, and Android are version 0.1.23. Building the phone apps is described in the [Android](Android/README.md) and [iOS](iOS/README.md) pages.
 
 ## In the app
 
