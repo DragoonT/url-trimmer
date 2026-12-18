@@ -80,48 +80,18 @@ internal fun MainActivity.legacyDownloadDir() = File(getExternalFilesDir(null) ?
 
 internal fun MainActivity.stagingDownloadDir() = File(cacheDir, "trim-dl").also { it.mkdirs() }
 
-internal fun trimMediaKind(name: String): String {
-        val lower = name.lowercase()
-        return when {
-            listOf(".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac").any { lower.endsWith(it) } -> "music"
-            listOf(".jpg", ".jpeg", ".png", ".webp", ".gif").any { lower.endsWith(it) } -> "picture"
-            else -> "video"
-        }
-    }
-
 internal fun MainActivity.friendlyDownloadPath(file: File): String {
-        val root = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "TrimPlaylist")
-        val relative = runCatching { file.relativeTo(root).invariantSeparatorsPath }.getOrNull()
-        return if (relative != null && !relative.startsWith("..")) "Download/TrimPlaylist/$relative" else file.absolutePath
+        val publicRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
+        val prefix = "$publicRoot${File.separator}TrimPlaylist"
+        return if (file.absolutePath.startsWith(prefix)) "Download/TrimPlaylist/${file.name}" else file.absolutePath
     }
 
 internal fun MainActivity.friendlyDownloadPath(uri: Uri, name: String): String {
         if (uri.scheme == "file") {
-            val path = uri.path ?: return "Download/TrimPlaylist/${trimMediaKind(name)}/$name"
+            val path = uri.path ?: return "Download/TrimPlaylist/$name"
             return friendlyDownloadPath(File(path))
         }
-        if (uri.scheme == "content") {
-            try {
-                contentResolver.query(
-                    uri,
-                    arrayOf(android.provider.MediaStore.MediaColumns.RELATIVE_PATH),
-                    null,
-                    null,
-                    null,
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val path = cursor.getString(0).orEmpty().replace('\\', '/').trim('/')
-                        val at = path.indexOf("TrimPlaylist", ignoreCase = true)
-                        if (at >= 0) {
-                            val rest = path.substring(at + "TrimPlaylist".length).trim('/')
-                            return if (rest.isEmpty()) "Download/TrimPlaylist/$name" else "Download/TrimPlaylist/$rest/$name"
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return "Download/TrimPlaylist/${trimMediaKind(name)}/$name"
+        return "Download/TrimPlaylist/$name"
     }
 
 internal fun MainActivity.needsLegacyWritePermission(): Boolean =
@@ -145,20 +115,20 @@ internal fun MainActivity.publishToTrimPlaylist(source: File): Pair<Uri, String>
             val values = android.content.ContentValues().apply {
                 put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/TrimPlaylist/${trimMediaKind(name)}")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/TrimPlaylist")
                 put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: error("Couldn't create Download/TrimPlaylist/${trimMediaKind(name)}/$name")
+                ?: error("Couldn't create Download/TrimPlaylist/$name")
             contentResolver.openOutputStream(uri)?.use { out -> source.inputStream().use { it.copyTo(out) } }
-                ?: error("Couldn't write Download/TrimPlaylist/${trimMediaKind(name)}/$name")
+                ?: error("Couldn't write Download/TrimPlaylist/$name")
             values.clear()
             values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
             contentResolver.update(uri, values, null, null)
             source.delete()
-            return uri to "Download/TrimPlaylist/${trimMediaKind(name)}/$name"
+            return uri to "Download/TrimPlaylist/$name"
         }
-        val dir = File(trimDownloadDir(), trimMediaKind(name)).also { it.mkdirs() }
+        val dir = trimDownloadDir()
         var dest = File(dir, name)
         var n = 2
         while (dest.exists()) {
@@ -258,14 +228,10 @@ internal fun MainActivity.listTrimDownloads(): List<Pair<String, Uri>> {
             }
         }
         appDownloadFolders().forEach { folder ->
-            fun take(dir: File) {
-                val files = runCatching { dir.listFiles() }.getOrNull() ?: return
-                files.filter { it.isFile }.sortedByDescending { it.lastModified() }.forEach { file ->
-                    put(file.name, Uri.fromFile(file))
-                }
-                files.filter { it.isDirectory }.forEach { take(it) }
+            val files = runCatching { folder.listFiles() }.getOrNull() ?: return@forEach
+            files.filter { it.isFile }.sortedByDescending { it.lastModified() }.forEach { file ->
+                put(file.name, Uri.fromFile(file))
             }
-            take(folder)
         }
         return found.map { (name, uri) -> name to uri }
     }

@@ -125,11 +125,9 @@ internal fun MainActivity.checkForUpdate(prompt: Boolean = false) {
                 val json = fetchLatestJson()
                 if (json != null) {
                     version = json.optString("version")
-                    val remoteBuilt = json.optLong("built", 0L)
                     if (version.isNotBlank()) {
                         line = "Latest version $version"
-                        val sameVersionNewer = version == BuildConfig.VERSION_NAME && remoteBuilt > BuildConfig.BUILT_AT
-                        if (newerVersion(version, BuildConfig.VERSION_NAME) || sameVersionNewer) {
+                        if (newerVersion(version, BuildConfig.VERSION_NAME)) {
                             apk = json.optString("android")
                         }
                     }
@@ -151,14 +149,9 @@ internal fun MainActivity.offerUpdatePopup(version: String, apk: String) {
         if (isFinishing || isDestroyed || apk.isBlank() || updateBusy) return
         if (appModal != null) return
         val label = version.ifBlank { "a newer build" }
-        val sameBuild = version == BuildConfig.VERSION_NAME
         appConfirm(
             title = "Update available",
-            message = if (sameBuild) {
-                "A newer Trim Playlist $label build is ready."
-            } else {
-                "Trim Playlist $label is ready. You are on ${BuildConfig.VERSION_NAME}."
-            },
+            message = "Trim Playlist $label is ready. You are on ${BuildConfig.VERSION_NAME}.",
             confirmLabel = "Update",
             cancelLabel = "Later",
             onConfirm = { downloadUpdate(apk) },
