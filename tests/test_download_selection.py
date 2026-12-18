@@ -38,6 +38,8 @@ class SelectionTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.paths = patch.object(downloads, 'app_dir', lambda: Path(self.temp.name))
         self.paths.start()
+        self.downloads_dir = patch.object(downloads, 'user_downloads', lambda: Path(self.temp.name) / 'Downloads')
+        self.downloads_dir.start()
         FakeDownloader.calls = []
         self.downloader = patch('yt_dlp.YoutubeDL', FakeDownloader)
         self.downloader.start()
@@ -51,7 +53,7 @@ class SelectionTests(unittest.TestCase):
         self.export = patch.object(downloads, 'export_with_progress', export)
         self.export.start()
     def tearDown(self):
-        self.export.stop(); self.downloader.stop(); self.paths.stop(); self.temp.cleanup()
+        self.export.stop(); self.downloader.stop(); self.downloads_dir.stop(); self.paths.stop(); self.temp.cleanup()
     def wait(self, job):
         for _ in range(300):
             result = downloads.get_job(job)
@@ -65,6 +67,8 @@ class SelectionTests(unittest.TestCase):
     def test_single_request_never_downloads_whole_playlist(self):
         result = self.wait(downloads.start_download(self.data()))
         self.assertEqual(len(result['files']), 1)
+        self.assertIn('Download/TrimPlaylist/music/', result['message'])
+        self.assertTrue((Path(self.temp.name) / 'Downloads' / 'TrimPlaylist' / 'music').is_dir())
         self.assertEqual(FakeDownloader.calls[-1][1]['playlist_items'], '1')
         self.assertEqual(self.positions, [(1, 1)])
     def test_selected_indices_and_progress_count(self):

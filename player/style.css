@@ -1184,6 +1184,11 @@ body {
 .download-view { grid-column:2 / -1; grid-row:1; overflow:auto; padding:28px; }
 .download-form { max-width:760px; margin:auto; }
 .app.url-view > .library, .app.url-view > .player-stage, .app.url-view > main { display:none!important; }
+.app.page-settings > .library:not(.settings-view), .app.page-about > .library:not(.about-view),
+.app.page-settings > .player-stage, .app.page-about > .player-stage { display:none!important; }
+.settings-view, .about-view { grid-column:2 / -1; grid-row:1; overflow:auto; }
+.settings-view[hidden], .about-view[hidden] { display:none!important; }
+@media(max-width:1100px){ .settings-view, .about-view { grid-column:1 / -1; grid-row:2; } }
 .app.url-view .sidebar > .panel { display:none; }
 @media(max-width:800px){ .download-view { grid-column:1 / -1; grid-row:2; padding:16px; } }
 

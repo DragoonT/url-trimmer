@@ -11,6 +11,7 @@ import threading
 import urllib.request
 
 APP_VERSION = "0.1.23"
+APP_BUILT = 1797577635896
 LATEST_URL = "https://dragoont.github.io/url-trimmer/latest.json"
 
 
@@ -87,7 +88,9 @@ def offer_update(window) -> None:
         return
     version = str(data.get("version") or "")
     url = str(data.get(package_key()) or "")
-    if not version or not url or not is_newer(version):
+    remote_built = int(data.get("built") or 0)
+    same_newer = version == APP_VERSION and remote_built > APP_BUILT
+    if not version or not url or not (is_newer(version) or same_newer):
         return
     if package_key() == "windows":
         detail = "The installer opens next. Confirm it to replace this copy."
@@ -95,9 +98,10 @@ def offer_update(window) -> None:
         detail = "The new .tar.gz opens next. Close Trim Playlist, then unpack it over this folder."
     else:
         detail = "The new zip opens next. Close Trim Playlist, then unpack it over this folder."
+    title = f"A newer {version} build is ready." if same_newer else f"Version {version} is ready."
     agreed = window.create_confirmation_dialog(
         "Update",
-        f"Version {version} is ready.\n\n{detail}",
+        f"{title}\n\n{detail}",
     )
     if not agreed:
         return

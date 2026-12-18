@@ -133,7 +133,7 @@ internal fun MainActivity.urlPage(): View {
         val volume = field("1").remember(draftVolume.ifBlank { "1" }) { draftVolume = it.ifBlank { "1" } }
         form.addView(volume)
         form.addView(muted("1 = original volume · 2 = boost"))
-        form.addView(muted("Saved files go to Download/TrimPlaylist/. Add them to a playlist from the playlist menu."))
+        form.addView(muted("Video saves in Download/TrimPlaylist/video. Music saves in Download/TrimPlaylist/music. Add them from the playlist menu."))
         val picking = downloadType == 0 && downloadChoices.isNotEmpty()
         if (picking) {
             form.addView(spaceH(8))

@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import threading
 import uuid
 import tempfile
@@ -9,6 +10,43 @@ from pc.app.app_paths import app_dir, run_hidden, hidden_subprocess_kwargs
 
 jobs = {}
 lock = threading.Lock()
+
+def user_downloads() -> Path:
+    """The system Downloads folder, including a Windows folder moved to OneDrive."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            class GUID(ctypes.Structure):
+                _fields_ = [
+                    ("Data1", wintypes.DWORD),
+                    ("Data2", wintypes.WORD),
+                    ("Data3", wintypes.WORD),
+                    ("Data4", ctypes.c_ubyte * 8),
+                ]
+            # FOLDERID_Downloads
+            folder_id = GUID(0x374DE290, 0x123F, 0x4565, (ctypes.c_ubyte * 8)(0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B))
+            shell32 = ctypes.windll.shell32
+            ole32 = ctypes.windll.ole32
+            ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+            shell32.SHGetKnownFolderPath.argtypes = [
+                ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_void_p),
+            ]
+            shell32.SHGetKnownFolderPath.restype = ctypes.HRESULT
+            raw = ctypes.c_void_p()
+            if shell32.SHGetKnownFolderPath(ctypes.byref(folder_id), 0, None, ctypes.byref(raw)) == 0 and raw.value:
+                folder = Path(ctypes.wstring_at(raw))
+                ole32.CoTaskMemFree(raw)
+                return folder
+        except Exception:
+            pass
+    return Path.home() / "Downloads"
+
+def trim_save_dir(fmt: str) -> Path:
+    kind = "music" if fmt == "mp3" else "video"
+    folder = user_downloads() / "TrimPlaylist" / kind
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 def download_cookie_path(data):
     if data.get('auth_source', 'cookie') not in ('cookie', 'platform', 'extension', 'none'):
@@ -145,13 +183,14 @@ def start_download(data):
             import imageio_ffmpeg
             import re
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-            output = app_dir() / 'output'
-            output.mkdir(exist_ok=True)
+            output = trim_save_dir(fmt)
+            scratch = app_dir() / 'output'
+            scratch.mkdir(exist_ok=True)
             def hook(d):
                 total = d.get('total_bytes') or d.get('total_bytes_estimate') or 0
                 pct = d.get('downloaded_bytes', 0) / total * 100 if total else 0
                 report('Downloading', d.get('info_dict', {}), round(min(100, pct), 1))
-            with tempfile.TemporaryDirectory(dir=output, prefix='.download-') as temporary:
+            with tempfile.TemporaryDirectory(dir=scratch, prefix='.download-') as temporary:
                 options = {'outtmpl': str(Path(temporary) / '%(id)s.%(ext)s'), 'noplaylist': not bool(data.get('playlist') or selection), 'progress_hooks': [hook], 'quiet': True, 'ffmpeg_location': ffmpeg, 'js_runtimes': {'deno': {}, 'node': {}}}
                 # noplaylist alone does not limit a playlist-only URL.
                 if selection:
@@ -202,7 +241,7 @@ def start_download(data):
                 with yt_dlp.YoutubeDL(options) as downloader:
                     downloader.add_post_processor(Export(downloader), when='after_move')
                     downloader.download([url])
-            update(status='complete', percent=100, message='Saved to output/')
+            update(status='complete', percent=100, message='Saved to Download/TrimPlaylist/' + ('music' if fmt == 'mp3' else 'video') + '/')
         except Exception as exc:
             update(status='error', message=str(exc))
     threading.Thread(target=worker, daemon=True).start()

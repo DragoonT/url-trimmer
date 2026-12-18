@@ -17,7 +17,7 @@ panel.innerHTML=`<form class="card download-form">
 <label class="field">Authentication<select class="input" name="auth_source"><option value="cookie">Cookie file</option><option value="extension">Extension account</option><option value="platform">Platform account</option><option value="none">No authentication</option></select></label>
 <div id="authPlatform" hidden><label class="field">Platform<select class="input" name="platform"><option value="youtube">YouTube</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="x">X / Twitter</option><option value="tiktok">TikTok</option><option value="twitch">Twitch</option></select></label><div id="accountList" class="account-list"></div><div id="extensionConnect"><a id="connectPlatform" class="btn btn-outline" target="_blank" rel="noopener noreferrer">Connect with the extension</a><p class="muted">Extension account is the browser connection. It uses Trim Playlist Account Connector and connects the same way as before.</p></div><div id="appSignInBox" hidden><button type="button" id="appSignIn" class="btn btn-outline">Sign in</button><p id="appSignInStatus" class="muted">Platform account signs in inside the Trim Playlist window, like the phone. It does not open a browser tab and it does not use the extension.</p></div></div>
 <label class="field" id="authCookie">Cookies<input type="hidden" name="cookies" value=""><div id="cookieSelect"></div></label><label class="field">Volume multiplier<input class="input" name="volume" type="number" min="0" max="10" step="0.1" value="1"><span class="muted">1 = original volume · 2 = boost</span></label>
-<p class="muted">Full downloads use each video's original title. Files save in output/; add them to your playlist using the file picker.</p>
+<p class="muted">Full downloads use each video's original title. Video saves in Download/TrimPlaylist/video and music in Download/TrimPlaylist/music. Add them to your playlist using the file picker.</p>
 <section id="playlistPicker" class="playlist-picker" hidden aria-label="Choose playlist items"></section><button class="btn btn-primary" type="submit">Start download</button><div class="download-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="bg-brand-gradient"></div></div><p id="downloadStatus" role="status"></p>
 </form>`;
 document.querySelector('.app').append(panel);
@@ -65,11 +65,52 @@ addCreateCookieButton(panel.querySelector('#authCookie'), async name=>{form.elem
 const app=document.querySelector('.app'),menu=document.querySelector('#appMenu'),switchButton=document.querySelector('#appSwitch');
 const websiteHome=document.querySelector('#websiteHome');
 if(websiteHome) websiteHome.href=exampleHome();
-function selectView(view){const url=view==='url';app.classList.toggle('url-view',url);panel.hidden=!url;if(url)refreshCookies();document.querySelector('#appTitle').textContent=url?'Trim URL':'Trim Playlist';document.title=url?'Trim URL':'Trim Playlist';menu.hidden=true;switchButton.setAttribute('aria-expanded','false');}
+const libraryView=document.querySelector('.library');
+const settingsView=document.createElement('section');
+settingsView.className='library settings-view';
+settingsView.hidden=true;
+settingsView.innerHTML=`<div class="card"><div class="section-head"><h2>Settings</h2></div>
+<p class="label">Theme</p>
+<div class="row gap-2" style="margin:8px 0 18px"><button type="button" class="btn btn-outline" id="themeDark">Dark</button><button type="button" class="btn btn-outline" id="themeLight">Light</button></div>
+<p class="label">Update</p>
+<p class="muted" id="thisVersion"></p>
+<p class="muted" id="latestLine">Latest version</p>
+<div class="row gap-2" style="margin-top:8px"><button type="button" class="btn btn-primary" id="applyUpdate" hidden>Update</button><button type="button" class="btn btn-ghost" id="checkUpdate">Check for update</button></div>
+</div>`;
+const aboutView=document.createElement('section');
+aboutView.className='library about-view';
+aboutView.hidden=true;
+aboutView.innerHTML=`<div class="card"><div class="section-head"><h2>About</h2></div>
+<h2>Trim Playlist</h2>
+<p class="muted">Keep a playlist and download or trim a video URL. Trim URL saves the file. Add it to a playlist yourself.</p>
+<p><a class="btn btn-primary" href="https://github.com/DragoonT/url-trimmer" target="_blank" rel="noreferrer">GitHub</a></p>
+</div>`;
+app.append(settingsView,aboutView);
+
+function selectView(view){
+  const url=view==='url';
+  const settings=view==='settings';
+  const about=view==='about';
+  app.classList.toggle('url-view',url);
+  app.classList.toggle('page-settings',settings);
+  app.classList.toggle('page-about',about);
+  panel.hidden=!url;
+  settingsView.hidden=!settings;
+  aboutView.hidden=!about;
+  if(libraryView) libraryView.hidden=url||settings||about;
+  if(url) refreshCookies();
+  const titles={url:'Trim URL',settings:'Settings',about:'About'};
+  const title=titles[view]||'Trim Playlist';
+  document.querySelector('#appTitle').textContent=title;
+  document.title=title;
+  menu.hidden=true;
+  switchButton.setAttribute('aria-expanded','false');
+}
 switchButton.onclick=()=>{menu.hidden=!menu.hidden;switchButton.setAttribute('aria-expanded',String(!menu.hidden));};
 menu.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>selectView(button.dataset.view));
 
-const APP_VERSION = '0.1.1';
+const APP_VERSION = '0.1.23';
+const APP_BUILT = 1797577635896;
 
 function newerVersion(remote, local) {
   const a = String(remote).split('.').map(Number);
@@ -80,77 +121,60 @@ function newerVersion(remote, local) {
   return false;
 }
 
+function updateReady(info) {
+  const remote = String(info.version || '');
+  if (!remote) return false;
+  if (newerVersion(remote, APP_VERSION)) return true;
+  return remote === APP_VERSION && Number(info.built || 0) > APP_BUILT;
+}
+
+function downloadUrl(info) {
+  const agent = navigator.userAgent || '';
+  if (/Windows/i.test(agent)) return info.windows || '';
+  if (/Linux/i.test(agent)) return info.linux || info.other || '';
+  return info.other || info.windows || '';
+}
+
+function paintTheme(){
+  const dark=document.documentElement.classList.contains('dark');
+  const darkBtn=settingsView.querySelector('#themeDark');
+  const lightBtn=settingsView.querySelector('#themeLight');
+  if(darkBtn) darkBtn.className=dark?'btn btn-primary':'btn btn-outline';
+  if(lightBtn) lightBtn.className=dark?'btn btn-outline':'btn btn-primary';
+}
+function chooseTheme(mode){
+  document.documentElement.classList.toggle('dark',mode!=='light');
+  try{localStorage.setItem('trim-theme',mode)}catch(e){}
+  paintTheme();
+}
+settingsView.querySelector('#themeDark').onclick=()=>chooseTheme('dark');
+settingsView.querySelector('#themeLight').onclick=()=>chooseTheme('light');
+paintTheme();
+settingsView.querySelector('#thisVersion').textContent='This version '+APP_VERSION;
+
 function checkForUpdate() {
-  const box = document.createElement('div');
-  box.style.cssText = 'display:flex;flex-direction:column;gap:8px;font-size:13px;align-items:center;padding:8px 0;';
-  const status = document.createElement('div');
-  status.textContent = 'Checking for updates...';
-  box.appendChild(status);
-  openModal('Check for update', box);
-  fetch('https://dragoont.github.io/url-trimmer/latest.json', { cache: 'no-store' })
+  const latest=settingsView.querySelector('#latestLine');
+  const apply=settingsView.querySelector('#applyUpdate');
+  latest.textContent='Checking…';
+  apply.hidden=true;
+  fetch('https://dragoont.github.io/url-trimmer/latest.json?t='+Date.now(), { cache: 'no-store' })
     .then((r) => r.json())
     .then((info) => {
       const remote = String(info.version || '');
-      if (newerVersion(remote, APP_VERSION)) {
-        status.innerHTML = `A new version is available: <b>v${remote}</b>`;
-        const link = document.createElement('a');
-        link.href = info.notes || 'https://github.com/DragoonT/url-trimmer/releases';
-        link.target = '_blank';
-        link.rel = 'noreferrer';
-        link.style.cssText = 'color:var(--brand)';
-        link.textContent = 'See what changed and download';
-        box.appendChild(link);
-      } else {
-        status.textContent = `You're up to date (v${APP_VERSION})`;
+      latest.textContent = remote ? 'Latest version '+remote : 'Latest version unavailable';
+      if (updateReady(info)) {
+        const href = downloadUrl(info) || info.notes || 'https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.23';
+        apply.hidden=false;
+        apply.onclick=()=>{ window.location.href=href; };
+        const same=remote===APP_VERSION;
+        latest.textContent=same?'A newer '+remote+' build is ready.':'Version '+remote+' is ready. You are on '+APP_VERSION+'.';
       }
     })
     .catch(() => {
-      status.textContent = "Couldn't check for updates. Connect to the internet and try again.";
+      latest.textContent="Couldn't check for updates. Connect to the internet and try again.";
     });
 }
-
-// Settings: light/dark theme, stored per device (accent stays brand blue).
-const settingsButton=document.querySelector('#menuSettings');
-if(settingsButton) settingsButton.onclick=()=>{
-  menu.hidden=true;switchButton.setAttribute('aria-expanded','false');
-  const isDark=document.documentElement.classList.contains('dark');
-  const themeRow=document.createElement('div');
-  themeRow.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 2px;';
-  const themeLabel=document.createElement('label');themeLabel.textContent='Theme';themeLabel.style.fontSize='13px';
-  const select=document.createElement('select');
-  select.style.cssText='background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:8px;padding:4px 8px;';
-  [['dark','Dark'],['light','Light']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;select.appendChild(o);});
-  select.value=isDark?'dark':'light';
-  select.onchange=()=>{
-    const light=select.value==='light';
-    document.documentElement.classList.toggle('dark',!light);
-    try{localStorage.setItem('trim-theme',select.value)}catch(e){}
-  };
-  themeRow.appendChild(themeLabel);themeRow.appendChild(select);
-  const updateRow=document.createElement('div');
-  updateRow.style.cssText='display:flex;justify-content:center;padding:2px 0;';
-  const check=document.createElement('button');
-  check.className='btn btn-ghost';
-  check.textContent='Check for update';
-  check.onclick=()=>{overlay.remove();checkForUpdate();};
-  updateRow.appendChild(check);
-  const box=document.createElement('div');
-  box.style.cssText='display:flex;flex-direction:column;gap:8px;';
-  box.appendChild(themeRow);box.appendChild(updateRow);
-  openModal('Settings',box);
-};
-
-// About: version + GitHub.
-const aboutButton=document.querySelector('#menuAbout');
-if(aboutButton) aboutButton.onclick=()=>{
-  menu.hidden=true;switchButton.setAttribute('aria-expanded','false');
-  const box=document.createElement('div');
-  box.style.cssText='display:flex;flex-direction:column;gap:8px;font-size:13px;';
-  box.innerHTML='<div><b>Trim Playlist</b> v'+APP_VERSION+'</div>'
-    +'<div style="color:var(--muted-fg)">Keep a playlist and download or trim a video URL.</div>'
-    +'<div>GitHub: <a href="https://github.com/DragoonT/url-trimmer" target="_blank" rel="noreferrer" style="color:var(--brand)">github.com/DragoonT/url-trimmer</a></div>';
-  openModal('About',box);
-};
+settingsView.querySelector('#checkUpdate').onclick=checkForUpdate;
 
 function openModal(title, contentNode){
   const overlay=document.createElement('div');
