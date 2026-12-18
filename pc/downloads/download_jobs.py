@@ -165,7 +165,7 @@ def start_download(data):
             raise ValueError('Trim supports one video; use full mode for a playlist')
     cookie_path = download_cookie_path(data)
     job_id = uuid.uuid4().hex
-    jobs[job_id] = {'status': 'running', 'percent': 0, 'message': 'Getting video information', 'files': []}
+    jobs[job_id] = {'status': 'running', 'percent': 0, 'message': 'Getting video information', 'files': [], 'paths': []}
     def update(**values):
         with lock:
             jobs[job_id].update(values)
@@ -237,6 +237,7 @@ def start_download(data):
                                              lambda percent: report('Exporting', info, percent))
                         with lock:
                             jobs[job_id]['files'].append(destination.name)
+                            jobs[job_id]['paths'].append(str(destination))
                         return [], info
                 with yt_dlp.YoutubeDL(options) as downloader:
                     downloader.add_post_processor(Export(downloader), when='after_move')
@@ -252,6 +253,8 @@ def get_job(job_id):
         result = dict(jobs.get(job_id, {'status': 'error', 'message': 'Download not found'}))
         if 'files' in result:
             result['files'] = list(result['files'])
+        if 'paths' in result:
+            result['paths'] = list(result['paths'])
         return result
 
 

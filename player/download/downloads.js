@@ -217,6 +217,29 @@ function clearPreview(){form.querySelector('[type=submit]').disabled=busy;previe
 function requestData(){const data=Object.fromEntries(new FormData(form));data.playlist=data.source_kind==='playlist';if(data.playlist)data.mode='full';if(data.auth_source!=='cookie')data.cookies='';return data;}
 form.addEventListener('input',clearPreview);form.addEventListener('change',clearPreview);
 async function waitJob(id,progress){let job;do{await new Promise(r=>setTimeout(r,500));const r=await fetch('/api/downloads/'+id,{cache:'no-store'});if(!r.ok)throw Error('Could not read download progress');job=await r.json();progress(job);}while(job.status==='running');if(job.status==='error')throw Error(job.message);return job;}
+async function addDownloadedToPlaylist(job){
+  const paths=Array.isArray(job.paths)?job.paths.filter(Boolean):[];
+  if(!paths.length||await usesExample()) return 0;
+  let playlistId='';
+  try{
+    const session=await (await fetch('/api/session',{cache:'no-store'})).json();
+    playlistId=session.playlistId||'';
+  }catch(e){}
+  if(!playlistId){
+    const created=await (await fetch('/api/playlists',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Downloads'})})).json();
+    playlistId=created.id||'';
+  }
+  if(!playlistId) return 0;
+  let added=0;
+  for(const file of paths){
+    const title=String(file).split(/[\\/]/).pop().replace(/\.[^.]+$/,'');
+    const response=await fetch('/api/playlists/'+encodeURIComponent(playlistId)+'/items',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:file,title})});
+    if(response.ok) added+=1;
+  }
+  selectView('playlist');
+  if(added&&window.trimShowPlaylist) await window.trimShowPlaylist(playlistId);
+  return added;
+}
 function showPicker(result,data){
  preview={data,key:JSON.stringify(requestData()),selected:new Set()};picker.hidden=false;picker.replaceChildren();
  const heading=document.createElement('h3');heading.textContent=result.title;picker.append(heading);
@@ -245,8 +268,10 @@ form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('[typ
   }
   if(preview){if(preview.key!==JSON.stringify(requestData()))throw Error('Settings changed. Load the playlist again.');data={...preview.data,selected_items:[...preview.selected]};if(!data.selected_items.length)throw Error('Choose at least one video');}
   const r=await fetch('/api/downloads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const response=await r.json();if(!r.ok)throw Error(response.error);
-  await waitJob(response.id,job=>{panel.querySelector('.download-progress div').style.width=(job.percent||0)+'%';panel.querySelector('.download-progress').setAttribute('aria-valuenow',job.percent||0);status.textContent=job.message+(job.percent!=null?' · '+Number(job.percent).toFixed(1)+'%':'')+(job.files?.length?' · '+job.files.length+' files saved':'');});
-  clearPreview();showToast('Download complete','success');
+  const finished=await waitJob(response.id,job=>{panel.querySelector('.download-progress div').style.width=(job.percent||0)+'%';panel.querySelector('.download-progress').setAttribute('aria-valuenow',job.percent||0);status.textContent=job.message+(job.percent!=null?' · '+Number(job.percent).toFixed(1)+'%':'')+(job.files?.length?' · '+job.files.length+' files saved':'');});
+  clearPreview();
+  const added=await addDownloadedToPlaylist(finished);
+  showToast(added?'Saved and added to the playlist':'Download complete','success');
  }catch(error){status.textContent=error.message;showToast(error.message,'error');}
  finally{busy=false;button.disabled=selecting?!preview?.selected.size:false;}
 };

@@ -556,6 +556,12 @@ function updatePlaylistActions() {
   els.addTrackBtn.disabled = !enabled || (sourceChoice.value === 'online' && (onlineLoading || onlineAdding || !onlinePreview || !onlineSelection.size));
 }
 
+window.trimShowPlaylist = async (playlistId) => {
+  await loadPlaylists(playlistId);
+  const items = tracks();
+  if (items.length) await playIndex(items.length - 1, 0, true);
+};
+
 async function loadPlaylists(selectId = state.currentPlaylistId) {
   state.playlists = await api("/api/playlists");
   renderPlaylists();
