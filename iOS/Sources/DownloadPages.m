@@ -1,4 +1,5 @@
 #import "TrimPlaylistViewController.h"
+#import <ImageIO/ImageIO.h>
 
 @implementation TrimPlaylistViewController (DownloadPages)
 
@@ -22,9 +23,18 @@
     [form addArrangedSubview:[self lab:@"Mode" size:13 color:TPMuted() bold:NO]];
     [form addArrangedSubview:[self menuField:(self.downloadMode ? @"Trim" : @"Full download") action:@selector(pickMode)]];
     [form addArrangedSubview:[self lab:@"Format" size:13 color:TPMuted() bold:NO]];
-    [form addArrangedSubview:[self menuField:(self.downloadFormat ? @"MP3 music" : @"MP4 video") action:@selector(pickFormat)]];
-    if (self.downloadFormat == 0) { [form addArrangedSubview:[self lab:@"Video quality" size:13 color:TPMuted() bold:NO]]; [form addArrangedSubview:[self menuField:[self videoQualities][(NSUInteger)MIN(self.downloadQuality, 4)] action:@selector(pickVideoQuality)]]; }
-    else { [form addArrangedSubview:[self lab:@"MP3 quality" size:13 color:TPMuted() bold:NO]]; [form addArrangedSubview:[self menuField:[self audioQualities][(NSUInteger)MIN(self.downloadAudio, 6)] action:@selector(pickAudioQuality)]]; }
+    NSArray *formats = @[@"MP4 video", @"MP3 music", @"Image", @"GIF"];
+    [form addArrangedSubview:[self menuField:formats[(NSUInteger)MIN(MAX(self.downloadFormat, 0), 3)] action:@selector(pickFormat)]];
+    if (self.downloadFormat == 1) { [form addArrangedSubview:[self lab:@"MP3 quality" size:13 color:TPMuted() bold:NO]]; [form addArrangedSubview:[self menuField:[self audioQualities][(NSUInteger)MIN(self.downloadAudio, 6)] action:@selector(pickAudioQuality)]]; }
+    else if (self.downloadFormat == 2) {
+        [form addArrangedSubview:[self lab:@"Image type" size:13 color:TPMuted() bold:NO]];
+        [form addArrangedSubview:[self menuField:[self imageTypes][(NSUInteger)MIN(self.downloadImageType, 3)] action:@selector(pickImageType)]];
+        [form addArrangedSubview:[self lab:@"Image quality" size:13 color:TPMuted() bold:NO]];
+        [form addArrangedSubview:[self menuField:[self imageQualities][(NSUInteger)MIN(self.downloadPictureQuality, 4)] action:@selector(pickPictureQuality)]];
+    } else if (self.downloadFormat == 3) {
+        [form addArrangedSubview:[self lab:@"GIF quality" size:13 color:TPMuted() bold:NO]];
+        [form addArrangedSubview:[self menuField:[self gifQualities][(NSUInteger)MIN(self.downloadPictureQuality, 4)] action:@selector(pickPictureQuality)]];
+    } else { [form addArrangedSubview:[self lab:@"Video quality" size:13 color:TPMuted() bold:NO]]; [form addArrangedSubview:[self menuField:[self videoQualities][(NSUInteger)MIN(self.downloadQuality, 4)] action:@selector(pickVideoQuality)]]; }
     if (!self.downloadType && self.downloadMode) {
         [form addArrangedSubview:[self lab:@"Filename (optional)" size:13 color:TPMuted() bold:NO]];
         UITextField *name = [self input:@"Use original title"]; name.tag = 73; name.text = self.draftName; [name addTarget:self action:@selector(draftChanged:) forControlEvents:UIControlEventEditingChanged]; [form addArrangedSubview:name];
@@ -81,7 +91,11 @@
 
 - (void)pickMode { [self choose:@"Mode" options:@[@"Full download", @"Trim"] done:^(NSInteger index, __unused NSString *text) { self.downloadMode = index; if (index == 1 && self.downloadPicked.count > 1) { NSNumber *keep = [self.downloadPicked.allObjects sortedArrayUsingSelector:@selector(compare:)].firstObject; [self.downloadPicked removeAllObjects]; if (keep) [self.downloadPicked addObject:keep]; } [self saveTrim]; [self show]; }]; }
 
-- (void)pickFormat { [self choose:@"Format" options:@[@"MP4 video", @"MP3 music"] done:^(NSInteger index, __unused NSString *text) { self.downloadFormat = index; [self saveTrim]; [self show]; }]; }
+- (void)pickFormat { [self choose:@"Format" options:@[@"MP4 video", @"MP3 music", @"Image", @"GIF"] done:^(NSInteger index, __unused NSString *text) { self.downloadFormat = index; [self saveTrim]; [self show]; }]; }
+
+- (void)pickImageType { [self choose:@"Image type" options:[self imageTypes] done:^(NSInteger index, __unused NSString *text) { self.downloadImageType = index; [self saveTrim]; [self show]; }]; }
+
+- (void)pickPictureQuality { [self choose:(self.downloadFormat == 3 ? @"GIF quality" : @"Image quality") options:(self.downloadFormat == 3 ? [self gifQualities] : [self imageQualities]) done:^(NSInteger index, __unused NSString *text) { self.downloadPictureQuality = index; [self saveTrim]; [self show]; }]; }
 
 - (void)pickVideoQuality { [self choose:@"Video quality" options:[self videoQualities] done:^(NSInteger index, __unused NSString *text) { self.downloadQuality = index; [self saveTrim]; [self show]; }]; }
 
@@ -196,7 +210,11 @@
     self.downloadBusy = YES;
     self.downloadCleared = NO;
     BOOL audio = self.downloadFormat == 1;
+    BOOL picture = self.downloadFormat == 2 || self.downloadFormat == 3;
     NSInteger quality = self.downloadQuality;
+    NSInteger imageType = self.downloadImageType;
+    NSInteger pictureQuality = self.downloadPictureQuality;
+    NSInteger pictureFormat = self.downloadFormat;
     [self reportDownload:@"Starting · 0%" fraction:0];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @try {
@@ -207,7 +225,8 @@
             }
             [items enumerateObjectsUsingBlock:^(NSDictionary *item, NSUInteger index, __unused BOOL *stop) {
                 NSString *place = items.count > 1 ? [NSString stringWithFormat:@"%lu/%lu · ", (unsigned long)(index + 1), (unsigned long)items.count] : @"";
-                [self saveItem:item cookie:nil place:place trim:trim start:start end:end name:name];
+                NSString *saved = [self saveItem:item cookie:nil place:place trim:(trim && !picture) start:start end:end name:name];
+                if (picture && saved.length) [self exportPicture:saved item:item format:pictureFormat imageType:imageType quality:pictureQuality trim:trim start:start end:end];
             }];
             NSString *word = items.count == 1 ? @"file" : @"files";
             [self reportDownload:[NSString stringWithFormat:@"Saved %lu %@ · 100%%", (unsigned long)items.count, word] fraction:1];
@@ -232,6 +251,12 @@
 
 - (NSArray *)videoQualities { return @[@"Best available", @"1080", @"720", @"480", @"360"]; }
 
+- (NSArray *)imageTypes { return @[@"JPG", @"PNG", @"WebP", @"BMP"]; }
+
+- (NSArray *)imageQualities { return @[@"Best", @"1920", @"1280", @"720", @"480"]; }
+
+- (NSArray *)gifQualities { return @[@"Best", @"720", @"480", @"360", @"240"]; }
+
 - (NSArray *)audioQualities { return @[@"Best quality (VBR)", @"320 kbps", @"256 kbps", @"192 kbps", @"128 kbps", @"96 kbps", @"64 kbps"]; }
 
 - (void)loadTrim {
@@ -241,6 +266,8 @@
     self.downloadFormat = [prefs integerForKey:@"trim-format"];
     self.downloadQuality = [prefs integerForKey:@"trim-quality"];
     self.downloadAudio = [prefs integerForKey:@"trim-audio"];
+    self.downloadImageType = [prefs integerForKey:@"trim-image-type"];
+    self.downloadPictureQuality = [prefs integerForKey:@"trim-picture-quality"];
     self.downloadAuth = [prefs objectForKey:@"trim-auth"] ? [prefs integerForKey:@"trim-auth"] : 2;
     self.downloadPlatform = [prefs integerForKey:@"trim-platform"];
     self.cookieName = [prefs stringForKey:@"trim-cookie"] ?: @"";
@@ -258,6 +285,8 @@
     [prefs setInteger:self.downloadFormat forKey:@"trim-format"];
     [prefs setInteger:self.downloadQuality forKey:@"trim-quality"];
     [prefs setInteger:self.downloadAudio forKey:@"trim-audio"];
+    [prefs setInteger:self.downloadImageType forKey:@"trim-image-type"];
+    [prefs setInteger:self.downloadPictureQuality forKey:@"trim-picture-quality"];
     [prefs setInteger:self.downloadAuth forKey:@"trim-auth"];
     [prefs setInteger:self.downloadPlatform forKey:@"trim-platform"];
     [prefs setObject:(self.cookieName ?: @"") forKey:@"trim-cookie"];
@@ -551,8 +580,9 @@
     if ([type hasPrefix:@"text/html"]) @throw [NSException exceptionWithName:@"download" reason:@"That page is not a media file this phone can save" userInfo:nil];
     NSString *path = [[page componentsSeparatedByString:@"?"].firstObject lastPathComponent];
     NSString *ext = path.pathExtension.lowercaseString;
-    if (ext.length < 2 || ext.length > 4) ext = [type hasPrefix:@"video"] ? @"mp4" : @"m4a";
-    BOOL video = [type hasPrefix:@"video"] || [@[@"mp4", @"m4v", @"mov", @"mkv", @"webm"] containsObject:ext];
+    BOOL image = [type hasPrefix:@"image"] || [@[@"jpg", @"jpeg", @"png", @"webp", @"bmp", @"gif"] containsObject:ext];
+    if (ext.length < 2 || ext.length > 4) ext = image ? @"jpg" : ([type hasPrefix:@"video"] ? @"mp4" : @"m4a");
+    BOOL video = image || [type hasPrefix:@"video"] || [@[@"mp4", @"m4v", @"mov", @"mkv", @"webm"] containsObject:ext];
     return @{@"title": path.length ? path : @"Download", @"url": page, @"ext": ext, @"video": @(video)};
 }
 
@@ -594,7 +624,7 @@
     return data ?: [NSData data];
 }
 
-- (void)saveItem:(NSDictionary *)item cookie:(NSString *)cookie place:(NSString *)place trim:(BOOL)trim start:(double)start end:(double)end name:(NSString *)name {
+- (NSString *)saveItem:(NSDictionary *)item cookie:(NSString *)cookie place:(NSString *)place trim:(BOOL)trim start:(double)start end:(double)end name:(NSString *)name {
     NSString *path = nil;
     @try {
         path = [self saveParts:item cookie:cookie place:place];
@@ -612,6 +642,96 @@
         NSString *title = name.length ? name : [raw componentsSeparatedByString:@" · "].firstObject;
         [self cutPath:path start:start end:end title:title];
     }
+    return path;
+}
+
+- (CGImageRef)pictureFrame:(NSString *)path at:(double)seconds maxSide:(CGFloat)maxSide {
+    NSString *ext = path.pathExtension.lowercaseString;
+    if ([@[@"jpg", @"jpeg", @"png", @"webp", @"bmp", @"gif"] containsObject:ext]) {
+        UIImage *image = [UIImage imageWithContentsOfFile:path];
+        if (!image.CGImage) @throw [NSException exceptionWithName:@"image" reason:@"Could not read that image" userInfo:nil];
+        CGFloat longest = MAX(image.size.width, image.size.height);
+        if (maxSide > 0 && longest > maxSide) {
+            CGFloat scale = maxSide / longest;
+            CGSize size = CGSizeMake(MAX(1, image.size.width * scale), MAX(1, image.size.height * scale));
+            UIGraphicsBeginImageContextWithOptions(size, YES, 1);
+            [image drawInRect:CGRectMake(0, 0, size.width, size.height)];
+            UIImage *scaled = UIGraphicsGetImageFromCurrentImageContext();
+            UIGraphicsEndImageContext();
+            if (scaled.CGImage) image = scaled;
+        }
+        CGImageRetain(image.CGImage);
+        return image.CGImage;
+    }
+    AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:[AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:nil]];
+    generator.appliesPreferredTrackTransform = YES;
+    if (maxSide > 0) generator.maximumSize = CGSizeMake(maxSide, maxSide);
+    NSError *error = nil;
+    CGImageRef frame = [generator copyCGImageAtTime:CMTimeMakeWithSeconds(MAX(seconds, 0), 600) actualTime:NULL error:&error];
+    if (!frame) @throw [NSException exceptionWithName:@"image" reason:(error.localizedDescription ?: @"Could not read a picture from that file") userInfo:nil];
+    return frame;
+}
+
+- (void)writeImage:(CGImageRef)image to:(NSString *)path type:(NSString *)type quality:(CGFloat)quality {
+    NSDictionary *types = @{@"jpg": @"public.jpeg", @"png": @"public.png", @"webp": @"public.webp", @"bmp": @"com.microsoft.bmp", @"gif": @"com.compuserve.gif"};
+    NSString *uti = types[type] ?: @"public.jpeg";
+    CGImageDestinationRef dest = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], (__bridge CFStringRef)uti, 1, NULL);
+    if (!dest) @throw [NSException exceptionWithName:@"image" reason:[NSString stringWithFormat:@"This iPhone cannot save %@", type.uppercaseString] userInfo:nil];
+    NSDictionary *options = [type isEqualToString:@"jpg"] || [type isEqualToString:@"webp"] ? @{(__bridge NSString *)kCGImageDestinationLossyCompressionQuality: @(quality)} : nil;
+    CGImageDestinationAddImage(dest, image, (__bridge CFDictionaryRef)options);
+    BOOL ok = CGImageDestinationFinalize(dest);
+    CFRelease(dest);
+    if (!ok) @throw [NSException exceptionWithName:@"image" reason:@"Could not save that image" userInfo:nil];
+}
+
+- (void)exportPicture:(NSString *)path item:(NSDictionary *)item format:(NSInteger)format imageType:(NSInteger)imageType quality:(NSInteger)quality trim:(BOOL)trim start:(double)start end:(double)end {
+    NSArray *types = @[@"jpg", @"png", @"webp", @"bmp"];
+    NSArray *sides = @[@"0", @"1920", @"1280", @"720", @"480"];
+    NSArray *widths = @[@"720", @"720", @"480", @"360", @"240"];
+    BOOL gif = format == 3;
+    NSString *ext = gif ? @"gif" : types[(NSUInteger)MIN(MAX(imageType, 0), 3)];
+    CGFloat maxSide = gif ? [widths[(NSUInteger)MIN(MAX(quality, 0), 4)] doubleValue] : [sides[(NSUInteger)MIN(MAX(quality, 0), 4)] doubleValue];
+    NSString *folder = path.stringByDeletingLastPathComponent;
+    NSString *base = path.lastPathComponent.stringByDeletingPathExtension;
+    NSString *outPath = [folder stringByAppendingPathComponent:[base stringByAppendingPathExtension:ext]];
+    NSInteger number = 2;
+    while ([NSFileManager.defaultManager fileExistsAtPath:outPath]) {
+        outPath = [folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %ld.%@", base, (long)number, ext]];
+        number += 1;
+    }
+    double from = trim ? start : 0;
+    if (!gif) {
+        CGImageRef frame = [self pictureFrame:path at:from maxSide:maxSide];
+        [self writeImage:frame to:outPath type:ext quality:0.86];
+        CGImageRelease(frame);
+    } else {
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:nil];
+        dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+        [asset loadValuesAsynchronouslyForKeys:@[@"duration"] completionHandler:^{ dispatch_semaphore_signal(ready); }];
+        dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC));
+        double length = CMTimeGetSeconds(asset.duration);
+        double stop = trim ? end : (isfinite(length) && length > 0 ? MIN(length, from + 8) : from + 1);
+        if (!isfinite(stop) || stop <= from) stop = from + 1;
+        double fps = quality >= 3 ? 8 : (quality == 2 ? 10 : 12);
+        NSMutableArray *frames = [NSMutableArray array];
+        for (double t = from; t < stop && frames.count < 48; t += 1.0 / fps) {
+            CGImageRef frame = [self pictureFrame:path at:t maxSide:maxSide];
+            [frames addObject:(__bridge id)frame];
+            CGImageRelease(frame);
+        }
+        if (!frames.count) @throw [NSException exceptionWithName:@"image" reason:@"Could not make a GIF from that file" userInfo:nil];
+        CGImageDestinationRef dest = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:outPath], CFSTR("com.compuserve.gif"), frames.count, NULL);
+        if (!dest) @throw [NSException exceptionWithName:@"image" reason:@"This iPhone cannot save a GIF" userInfo:nil];
+        NSDictionary *fileProps = @{(__bridge NSString *)kCGImagePropertyGIFDictionary: @{(__bridge NSString *)kCGImagePropertyGIFLoopCount: @0}};
+        CGImageDestinationSetProperties(dest, (__bridge CFDictionaryRef)fileProps);
+        NSDictionary *frameProps = @{(__bridge NSString *)kCGImagePropertyGIFDictionary: @{(__bridge NSString *)kCGImagePropertyGIFDelayTime: @(1.0 / fps)}};
+        for (id frame in frames) CGImageDestinationAddImage(dest, (__bridge CGImageRef)frame, (__bridge CFDictionaryRef)frameProps);
+        BOOL ok = CGImageDestinationFinalize(dest);
+        CFRelease(dest);
+        if (!ok) @throw [NSException exceptionWithName:@"image" reason:@"Could not save that GIF" userInfo:nil];
+    }
+    [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+    [self reportDownload:[NSString stringWithFormat:@"Saved %@ · 100%%", outPath.lastPathComponent] fraction:1];
 }
 
 - (NSString *)saveParts:(NSDictionary *)item cookie:(NSString *)cookie place:(NSString *)place {

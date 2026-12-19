@@ -43,10 +43,53 @@ def user_downloads() -> Path:
     return Path.home() / "Downloads"
 
 def trim_save_dir(fmt: str) -> Path:
-    kind = "music" if fmt == "mp3" else "video"
+    kind = "music" if fmt == "mp3" else "image" if fmt in ("image", "gif") else "video"
     folder = user_downloads() / "TrimPlaylist" / kind
     folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def ready_cookie_file(path):
+    """Rewrite Netscape lines yt-dlp rejects, without changing the saved cookie file."""
+    if path is None:
+        return None
+    path = Path(path)
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return path
+    fixed = []
+    changed = False
+    for line in text.splitlines():
+        prefix = ""
+        body = line
+        if line.startswith("#HttpOnly_"):
+            prefix = "#HttpOnly_"
+            body = line[len(prefix):]
+        elif not line or line.startswith("#"):
+            fixed.append(line)
+            continue
+        parts = body.split("\t")
+        if len(parts) >= 7:
+            domain = parts[0]
+            flag = parts[1].upper()
+            if flag == "TRUE" and domain and not domain.startswith("."):
+                parts[0] = "." + domain
+                parts[1] = "TRUE"
+                changed = True
+            elif flag == "FALSE" and domain.startswith("."):
+                parts[0] = domain.lstrip(".")
+                parts[1] = "FALSE"
+                changed = True
+            line = prefix + "\t".join(parts)
+        fixed.append(line)
+    if not changed:
+        return path
+    folder = app_dir() / "output" / "cookie-ready"
+    folder.mkdir(parents=True, exist_ok=True)
+    ready = folder / (path.stem + ".txt")
+    ready.write_text("\n".join(fixed) + "\n", encoding="utf-8")
+    return ready
 
 def x_status_media(url):
     """X hides some posts from yt-dlp's logged-out lookup. Read the public video address."""
@@ -117,7 +160,7 @@ def cookie_file_for_host(host):
                 continue
             domain = line.split('\t', 1)[0].lstrip('.').lower()
             if domain and (host == domain or host.endswith('.' + domain)):
-                return path
+                return ready_cookie_file(path)
     return None
 
 
@@ -141,7 +184,7 @@ def download_cookie_path(data):
         path = account_connections.cookie_path(platform)
         if not any(a['platform'] == platform and a['connected'] for a in account_connections.list_accounts()):
             raise ValueError('Connect the selected platform account first')
-        return path
+        return ready_cookie_file(path)
     cookie = str(data.get('cookies', '')).strip()
     if not cookie:
         return None
@@ -150,7 +193,7 @@ def download_cookie_path(data):
     path = app_dir() / 'cookies' / cookie
     if not path.is_file():
         raise ValueError('Cookies file not found in cookies/')
-    return path
+    return ready_cookie_file(path)
 
 
 def preview_download(data):
@@ -223,10 +266,20 @@ def start_download(data):
     mode = data.get('mode', 'full')
     fmt = data.get('format', 'mp4')
     quality = str(data.get('quality', 'best'))
-    if mode not in ('full', 'trim') or fmt not in ('mp3', 'mp4'):
+    image_type = str(data.get('image_type', 'jpg')).lower()
+    if image_type == 'jpeg':
+        image_type = 'jpg'
+    if mode not in ('full', 'trim') or fmt not in ('mp3', 'mp4', 'image', 'gif'):
         raise ValueError('Invalid mode or format')
-    if quality not in ('best', '1080', '720', '480', '360'):
+    allowed_quality = {
+        'image': ('best', '1920', '1280', '720', '480'),
+        'gif': ('best', '720', '480', '360', '240'),
+    }.get(fmt, ('best', '1080', '720', '480', '360'))
+    if quality not in allowed_quality:
         raise ValueError('Invalid quality')
+    if fmt == 'image' and image_type not in ('jpg', 'png', 'webp', 'bmp'):
+        raise ValueError('Choose jpg, png, webp, or bmp')
+    saved_ext = image_type if fmt == 'image' else fmt
     audio_quality = str(data.get('audio_quality', 'best'))
     if fmt == 'mp3' and audio_quality not in ('best', '320', '256', '192', '128', '96', '64'):
         raise ValueError('Invalid MP3 quality')
@@ -290,10 +343,15 @@ def start_download(data):
                     options['playlist_items'] = ','.join(map(str, selection))
                 elif not data.get('playlist'):
                     options['playlist_items'] = '1'
-                cap = '' if quality == 'best' else '[height<=' + quality + ']'
+                cap = '' if quality == 'best' or fmt in ('image', 'gif') else '[height<=' + quality + ']'
                 # A site that does not report a height still has to match, or the
                 # download stops even though the page has a video.
-                options['format'] = 'bestaudio/best' if fmt == 'mp3' else 'bestvideo' + cap + '+bestaudio/best' + cap + '/best' + cap + '/best'
+                if fmt == 'mp3':
+                    options['format'] = 'bestaudio/best'
+                elif fmt in ('image', 'gif'):
+                    options['format'] = 'bestvideo+bestaudio/best/best'
+                else:
+                    options['format'] = 'bestvideo' + cap + '+bestaudio/best' + cap + '/best' + cap + '/best'
                 if cookie_path:
                     options['cookiefile'] = str(cookie_path)
                 class Export(yt_dlp.postprocessor.PostProcessor):
@@ -302,10 +360,10 @@ def start_download(data):
                         title = str(data.get('name', '')).strip() if mode == 'trim' else ''
                         title = title or info.get('title') or info['id']
                         title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '-', title).strip().rstrip('.')[:180] or info['id']
-                        destination = output / (title + '.' + fmt)
+                        destination = output / (title + '.' + saved_ext)
                         counter = 2
                         while destination.exists():
-                            destination = output / (title + ' (' + str(counter) + ').' + fmt)
+                            destination = output / (title + ' (' + str(counter) + ').' + saved_ext)
                             counter += 1
                         report('Exporting', info, 0)
                         cmd = [ffmpeg, '-y', '-hide_banner', '-loglevel', 'error']
@@ -314,13 +372,16 @@ def start_download(data):
                         cmd += ['-i', source]
                         if end is not None:
                             cmd += ['-t', str(end-start)]
-                        if volume != 1:
-                            cmd += ['-af', f'volume={volume},alimiter=limit=0.95:level=false']
-                        if fmt == 'mp3':
-                            cmd += ['-vn', '-c:a', 'libmp3lame']
-                            cmd += ['-q:a', '0'] if audio_quality == 'best' else ['-b:a', audio_quality + 'k']
+                        if fmt in ('image', 'gif'):
+                            cmd += picture_export_args(fmt, image_type, quality)
                         else:
-                            cmd += ['-c:v', 'libx264', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart']
+                            if volume != 1:
+                                cmd += ['-af', f'volume={volume},alimiter=limit=0.95:level=false']
+                            if fmt == 'mp3':
+                                cmd += ['-vn', '-c:a', 'libmp3lame']
+                                cmd += ['-q:a', '0'] if audio_quality == 'best' else ['-b:a', audio_quality + 'k']
+                            else:
+                                cmd += ['-c:v', 'libx264', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart']
                         duration = end - start if end is not None else info.get('duration')
                         if not duration:
                             probe = run_hidden([ffmpeg, '-hide_banner', '-i', source], capture_output=True, text=True, encoding='utf-8', errors='replace')
@@ -370,7 +431,8 @@ def start_download(data):
                                 'id': 'x-status',
                                 'duration': media['duration'],
                             })
-            update(status='complete', percent=100, message='Saved to Download/TrimPlaylist/' + ('music' if fmt == 'mp3' else 'video') + '/')
+            saved_kind = 'music' if fmt == 'mp3' else 'image' if fmt in ('image', 'gif') else 'video'
+            update(status='complete', percent=100, message='Saved to Download/TrimPlaylist/' + saved_kind + '/')
         except Exception as exc:
             update(status='error', message=str(exc))
     threading.Thread(target=worker, daemon=True).start()
@@ -384,6 +446,22 @@ def get_job(job_id):
         if 'paths' in result:
             result['paths'] = list(result['paths'])
         return result
+
+
+def picture_export_args(fmt, image_type, quality):
+    """ffmpeg arguments that turn the downloaded file into a still image or a GIF."""
+    if fmt == 'gif':
+        width = '720' if quality == 'best' else quality
+        fps = {'best': '12', '720': '12', '480': '10', '360': '8', '240': '8'}[quality]
+        return ['-an', '-filter_complex', f'fps={fps},scale={width}:-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer', '-loop', '0']
+    args = ['-frames:v', '1', '-an']
+    if quality != 'best':
+        args += ['-vf', f'scale={quality}:{quality}:force_original_aspect_ratio=decrease']
+    if image_type == 'jpg':
+        args += ['-q:v', '2']
+    elif image_type == 'webp':
+        args += ['-quality', '80']
+    return args
 
 
 def export_with_progress(cmd, destination, duration, on_progress):

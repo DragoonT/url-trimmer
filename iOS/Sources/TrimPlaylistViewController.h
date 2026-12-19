@@ -29,6 +29,8 @@ static inline NSString *TPTime(double seconds) {
 @property(nonatomic, assign) NSInteger downloadPlatform;
 @property(nonatomic, assign) NSInteger downloadQuality;
 @property(nonatomic, assign) NSInteger downloadAudio;
+@property(nonatomic, assign) NSInteger downloadImageType;
+@property(nonatomic, assign) NSInteger downloadPictureQuality;
 @property(nonatomic, assign) BOOL downloadBusy;
 @property(nonatomic, assign) BOOL streamBusy;
 @property(nonatomic, assign) NSInteger onlineType;
@@ -140,6 +142,8 @@ static inline NSString *TPTime(double seconds) {
 - (void)pickFormat;
 - (void)pickVideoQuality;
 - (void)pickAudioQuality;
+- (void)pickImageType;
+- (void)pickPictureQuality;
 - (void)pickAuth;
 - (void)pickPlatform;
 - (void)pickCookie;
@@ -175,7 +179,8 @@ static inline NSString *TPTime(double seconds) {
 - (NSDictionary *)directItem:(NSString *)page cookie:(NSString *)cookie;
 - (void)probe:(NSString *)page cookie:(NSString *)cookie status:(NSInteger *)status type:(NSString **)type;
 - (NSData *)http:(NSString *)url method:(NSString *)method body:(NSData *)body cookie:(NSString *)cookie headers:(NSDictionary *)headers;
-- (void)saveItem:(NSDictionary *)item cookie:(NSString *)cookie place:(NSString *)place trim:(BOOL)trim start:(double)start end:(double)end name:(NSString *)name;
+- (NSString *)saveItem:(NSDictionary *)item cookie:(NSString *)cookie place:(NSString *)place trim:(BOOL)trim start:(double)start end:(double)end name:(NSString *)name;
+- (void)exportPicture:(NSString *)path item:(NSDictionary *)item format:(NSInteger)format imageType:(NSInteger)imageType quality:(NSInteger)quality trim:(BOOL)trim start:(double)start end:(double)end;
 - (NSString *)saveParts:(NSDictionary *)item cookie:(NSString *)cookie place:(NSString *)place;
 - (void)cutPath:(NSString *)path start:(double)start end:(double)end title:(NSString *)title;
 - (void)downloadURL:(NSString *)url toPath:(NSString *)path cookie:(NSString *)cookie progress:(void (^)(float))progress;

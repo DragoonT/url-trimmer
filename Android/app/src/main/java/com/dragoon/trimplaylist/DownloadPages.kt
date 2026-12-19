@@ -112,9 +112,16 @@ internal fun MainActivity.urlPage(): View {
             saveTrim()
             show()
         }
-        drop(form, "Format", listOf("MP4 video", "MP3 music"), downloadFormat) { downloadFormat = it; saveTrim(); show() }
-        if (downloadFormat == 0) drop(form, "Video quality", listOf("Best this phone can play", "1080", "720", "480", "360"), downloadQuality) { downloadQuality = it; saveTrim() }
-        else drop(form, "MP3 quality", listOf("Best quality (VBR)", "320 kbps", "256 kbps", "192 kbps", "128 kbps", "96 kbps", "64 kbps"), downloadAudio) { downloadAudio = it; saveTrim() }
+        drop(form, "Format", listOf("MP4 video", "MP3 music", "Image", "GIF"), downloadFormat) { downloadFormat = it; saveTrim(); show() }
+        when (downloadFormat) {
+            1 -> drop(form, "MP3 quality", listOf("Best quality (VBR)", "320 kbps", "256 kbps", "192 kbps", "128 kbps", "96 kbps", "64 kbps"), downloadAudio) { downloadAudio = it; saveTrim() }
+            2 -> {
+                drop(form, "Image type", listOf("JPG", "PNG", "WebP", "BMP"), downloadImageType) { downloadImageType = it; saveTrim() }
+                drop(form, "Image quality", listOf("Best", "1920", "1280", "720", "480"), downloadPictureQuality) { downloadPictureQuality = it; saveTrim() }
+            }
+            3 -> drop(form, "GIF quality", listOf("Best", "720", "480", "360", "240"), downloadPictureQuality) { downloadPictureQuality = it; saveTrim() }
+            else -> drop(form, "Video quality", listOf("Best this phone can play", "1080", "720", "480", "360"), downloadQuality) { downloadQuality = it; saveTrim() }
+        }
         if (downloadType == 1) form.addView(muted("Playlist downloads always use Full mode and each video’s original title."))
         val name = field("Use original title").remember(draftName) { draftName = it }
         val start = field("0:00").remember(draftStart) { draftStart = it }
@@ -486,6 +493,8 @@ internal fun MainActivity.saveTrim() {
             .putInt("trim-format", downloadFormat)
             .putInt("trim-quality", downloadQuality)
             .putInt("trim-audio", downloadAudio)
+            .putInt("trim-image-type", downloadImageType)
+            .putInt("trim-picture-quality", downloadPictureQuality)
             .putInt("trim-auth", downloadAuth)
             .putInt("trim-platform", downloadPlatform)
             .putString("trim-cookie", cookieName)
@@ -554,9 +563,17 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
         downloadBusy = true
         downloadCleared = false
         val audio = downloadFormat == 1
+        val picture = downloadFormat == 2 || downloadFormat == 3
+        val imageTypes = listOf("jpg", "png", "webp", "bmp")
+        val imageQualities = listOf("best", "1920", "1280", "720", "480")
+        val gifQualities = listOf("best", "720", "480", "360", "240")
+        val pictureType = if (downloadFormat == 3) "gif" else imageTypes.getOrElse(downloadImageType) { "jpg" }
+        val pictureQuality = if (downloadFormat == 3) gifQualities.getOrElse(downloadPictureQuality) { "best" } else imageQualities.getOrElse(downloadPictureQuality) { "best" }
         val cap = watchHeight()
         val heights = intArrayOf(cap, minOf(1080, cap), minOf(720, cap), minOf(480, cap), minOf(360, cap))
-        val maxHeight = heights.getOrElse(downloadQuality) { cap }
+        val maxHeight = if (picture) cap else heights.getOrElse(downloadQuality) { cap }
+        val pictureStart = if (picture && trimming) trimStart else null
+        val pictureEnd = if (picture && trimming) trimEnd else null
         val firstPage = pages.firstOrNull().orEmpty()
         platformForUrl(firstPage)?.let { platform ->
             downloadPlatform = platform
@@ -580,7 +597,10 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
                         if (fraction < 0f) reportDownload("Downloading ${item.title} · $place", 0.08f)
                         else reportDownload("Downloading ${item.title} · $place${(fraction * 100).toInt()}%", fraction)
                     }
-                    if (trimming) {
+                    if (picture) {
+                        reportDownload("Saving ${if (downloadFormat == 3) "GIF" else pictureType.uppercase()} ${item.title} · $place", 0.98f)
+                        file = PhoneDownload.exportPicture(applicationContext, file, pictureType, pictureQuality, pictureStart, pictureEnd)
+                    } else if (trimming) {
                         reportDownload("Trimming ${item.title} · $place", 0.98f)
                         file = PhoneDownload.cut(file, trimStart, trimEnd, trimName.ifBlank { item.title.substringBefore(" · ") })
                     }
@@ -592,7 +612,7 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
                         title = title,
                         uri = uri.toString(),
                         kind = "file",
-                        video = item.video || Library.looksLikeVideo(file.name),
+                        video = !picture && (item.video || Library.looksLikeVideo(file.name)),
                         artist = item.artist,
                         durationMs = item.durationMs,
                         thumb = savedThumb.ifBlank { item.thumbUrl },

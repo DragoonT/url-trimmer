@@ -20,12 +20,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows IPA Builder toolchain is not ready.' }
   --name 'Trim Playlist' `
   --bundle-id 'com.dragoon.trimplaylist' `
   --developer 'DragoonT' `
-  --version '0.1.1' `
-  --build-number '2' `
+  --version '0.1.25' `
+  --build-number '3' `
   --min-ios '16.5' `
   --framework UIKit `
   --framework Foundation `
   --framework CoreGraphics `
+  --framework ImageIO `
   --framework AVFoundation `
   --framework CoreMedia `
   --framework QuartzCore `

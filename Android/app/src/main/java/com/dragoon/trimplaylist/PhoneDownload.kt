@@ -239,13 +239,41 @@ object PhoneDownload {
     }
 
     private fun applyAuth(request: YoutubeDLRequest, cookie: String?, cookiesFile: File?) {
-        val file = cookiesFile?.takeIf { it.exists() && it.length() > 0 }
+        val file = cookiesFile?.takeIf { it.exists() && it.length() > 0 }?.let { readyCookieFile(it) }
         if (file != null) {
             request.addOption("--cookies", file.absolutePath)
         } else if (!cookie.isNullOrBlank()) {
             request.addOption("--add-header", "Cookie:$cookie")
         }
         request.addOption("--add-header", "User-Agent:$CHROME")
+    }
+
+    /** yt-dlp rejects a Netscape line whose domain flag is TRUE without a leading dot. */
+    private fun readyCookieFile(file: File): File {
+        val lines = file.readLines()
+        var changed = false
+        val fixed = lines.map { line ->
+            val prefix = if (line.startsWith("#HttpOnly_")) "#HttpOnly_" else ""
+            val body = if (prefix.isEmpty()) line else line.removePrefix(prefix)
+            if (body.isBlank() || (prefix.isEmpty() && body.startsWith("#"))) return@map line
+            val parts = body.split('\t').toMutableList()
+            if (parts.size < 7) return@map line
+            val flag = parts[1].uppercase()
+            if (flag == "TRUE" && parts[0].isNotBlank() && !parts[0].startsWith(".")) {
+                parts[0] = "." + parts[0]
+                parts[1] = "TRUE"
+                changed = true
+            } else if (flag == "FALSE" && parts[0].startsWith(".")) {
+                parts[0] = parts[0].trimStart('.')
+                parts[1] = "FALSE"
+                changed = true
+            }
+            prefix + parts.joinToString("\t")
+        }
+        if (!changed) return file
+        val ready = File(file.parentFile, file.nameWithoutExtension + "-ready.txt")
+        ready.writeText(fixed.joinToString("\n") + "\n")
+        return ready
     }
 
     private fun shortYtdlpError(error: Exception, fallback: String): String {
@@ -553,11 +581,11 @@ object PhoneDownload {
         if (code >= 400) error("The link returned $code")
         val path = pageUrl.substringBefore('?').substringAfterLast('/')
         val ext = path.substringAfterLast('.', "").lowercase()
-        val mediaExt = ext in setOf("mp4", "m4v", "mov", "mkv", "webm", "m4a", "mp3", "aac", "opus", "wav", "flac", "ogg")
-        val mediaType = type.startsWith("video/") || type.startsWith("audio/") || type.contains("mpegurl")
+        val mediaExt = ext in setOf("mp4", "m4v", "mov", "mkv", "webm", "m4a", "mp3", "aac", "opus", "wav", "flac", "ogg", "jpg", "jpeg", "png", "webp", "bmp", "gif")
+        val mediaType = type.startsWith("video/") || type.startsWith("audio/") || type.startsWith("image/") || type.contains("mpegurl")
         // A site page is often HTML, or a block page with no media type. yt-dlp reads the page.
         if (!mediaType && !mediaExt) error("That page is not a media file this phone can save")
-        val video = type.startsWith("video") || ext in setOf("mp4", "m4v", "mov", "mkv", "webm")
+        val video = type.startsWith("video") || type.startsWith("image") || ext in setOf("mp4", "m4v", "mov", "mkv", "webm", "jpg", "jpeg", "png", "webp", "bmp", "gif")
         val savedExt = if (ext.length in 2..4) ext else if (video) "mp4" else "m4a"
         return Item(path.ifBlank { "Download" }, pageUrl, savedExt, video)
     }
@@ -874,6 +902,55 @@ object PhoneDownload {
         if (!dest.renameTo(named)) dest.copyTo(named, overwrite = true).also { dest.delete() }
         source.delete()
         return named
+    }
+
+    fun exportPicture(
+        context: Context,
+        source: File,
+        imageType: String,
+        quality: String,
+        start: Double?,
+        end: Double?,
+    ): File {
+        val ffmpeg = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        if (!ffmpeg.exists()) error("This phone cannot convert that download to an image")
+        val gif = imageType == "gif"
+        val ext = if (gif) "gif" else imageType
+        val target = unique(source.parentFile ?: source, source.nameWithoutExtension, ext)
+        val cmd = mutableListOf(ffmpeg.absolutePath, "-y", "-hide_banner", "-loglevel", "error")
+        if (start != null) {
+            cmd += listOf("-ss", start.toString())
+        }
+        cmd += listOf("-i", source.absolutePath)
+        if (end != null && start != null) cmd += listOf("-t", (end - start).toString())
+        if (gif) {
+            val width = if (quality == "best") "720" else quality
+            val fps = when (quality) {
+                "480" -> "10"
+                "360", "240" -> "8"
+                else -> "12"
+            }
+            cmd += listOf(
+                "-an",
+                "-filter_complex",
+                "fps=$fps,scale=$width:-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer",
+                "-loop", "0",
+            )
+        } else {
+            cmd += listOf("-frames:v", "1", "-an")
+            if (quality != "best") cmd += listOf("-vf", "scale=$quality:$quality:force_original_aspect_ratio=decrease")
+            if (imageType == "jpg") cmd += listOf("-q:v", "2")
+            if (imageType == "webp") cmd += listOf("-quality", "80")
+        }
+        cmd += target.absolutePath
+        val process = ProcessBuilder(cmd).redirectErrorStream(true).start()
+        val log = process.inputStream.bufferedReader().readText()
+        if (process.waitFor() != 0 || !target.exists() || target.length() < 32L) {
+            target.delete()
+            error(log.lineSequence().lastOrNull { it.isNotBlank() } ?: "Could not save that image")
+        }
+        source.delete()
+        return target
     }
 
     private fun unique(dir: File, title: String, ext: String): File {
