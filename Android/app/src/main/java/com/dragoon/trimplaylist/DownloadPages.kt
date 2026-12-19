@@ -49,7 +49,9 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
@@ -321,8 +323,13 @@ internal fun MainActivity.signInPage(): View {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.javaScriptCanOpenWindowsAutomatically = true
+        web.settings.setSupportMultipleWindows(true)
         web.settings.mediaPlaybackRequiresUserGesture = true
-        web.settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        // X serves its login scripts for the browser version in this string. A fixed
+        // Chrome version that does not match this phone's WebView leaves the page blank.
+        web.settings.userAgentString = WebSettings.getDefaultUserAgent(this)
+            .replace("; wv", "")
+            .replace("Version/4.0 ", "")
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
@@ -335,6 +342,18 @@ internal fun MainActivity.signInPage(): View {
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 status.text = "Sign in on this page, then tap Done"
+                val page = view ?: return
+                page.postDelayed({
+                    page.evaluateJavascript("(document.body && document.body.innerText || '').trim().length") { raw ->
+                        val length = raw?.trim('"')?.toIntOrNull() ?: 0
+                        if (length == 0) status.text = "The sign-in page stayed blank. Close it and tap Sign in again."
+                    }
+                }, 4000)
+            }
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                if (request?.isForMainFrame == true) {
+                    status.text = error?.description?.toString()?.ifBlank { null } ?: "Could not open the sign-in page"
+                }
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -342,9 +361,18 @@ internal fun MainActivity.signInPage(): View {
                 if (newProgress in 1..99) status.text = "Loading ${names[downloadPlatform]} · $newProgress%"
             }
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
-                val href = view.hitTestResult.extra
-                if (!href.isNullOrBlank()) view.loadUrl(href)
-                return false
+                val popup = WebView(view.context)
+                popup.settings.javaScriptEnabled = true
+                popup.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(popupView: WebView, request: WebResourceRequest): Boolean {
+                        view.loadUrl(request.url.toString())
+                        return true
+                    }
+                }
+                val transport = resultMsg.obj as WebView.WebViewTransport
+                transport.webView = popup
+                resultMsg.sendToTarget()
+                return true
             }
         }
         web.loadUrl(urls[downloadPlatform])
