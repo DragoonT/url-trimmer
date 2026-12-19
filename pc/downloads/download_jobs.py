@@ -48,6 +48,42 @@ def trim_save_dir(fmt: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 
+def x_status_media(url):
+    """X hides some posts from yt-dlp's logged-out lookup. Read the public video address."""
+    host = (urlparse(url).hostname or '').lower()
+    if not (host == 'x.com' or host.endswith('.x.com') or host == 'twitter.com' or host.endswith('.twitter.com')):
+        return None
+    match = re.search(r'/status/(\d+)', url)
+    if not match:
+        return None
+    import json
+    import urllib.request
+    request = urllib.request.Request(
+        'https://api.fxtwitter.com/i/status/' + match.group(1),
+        headers={'User-Agent': 'Mozilla/5.0'},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            tweet = json.loads(response.read().decode()).get('tweet') or {}
+    except Exception:
+        return None
+    videos = ((tweet.get('media') or {}).get('videos')) or []
+    if not videos:
+        return None
+    video = videos[0]
+    best = video.get('url') or ''
+    best_rate = -1
+    for variant in video.get('variants') or []:
+        rate = int(variant.get('bitrate') or 0)
+        if variant.get('content_type') == 'video/mp4' and variant.get('url') and rate >= best_rate:
+            best = variant['url']
+            best_rate = rate
+    if urlparse(best).scheme not in ('http', 'https'):
+        return None
+    title = re.sub(r'\s+', ' ', str(tweet.get('text') or match.group(1))).strip()[:180]
+    return {'title': title or match.group(1), 'url': best, 'duration': video.get('duration')}
+
+
 def page_url(raw):
     """Accept a pasted site address, with or without https, from any host."""
     text = str(raw or '').strip()
@@ -145,10 +181,14 @@ def preview_download(data):
                 info = read(cookie)
             except Exception as exc:
                 saved = cookie_file_for_host(urlparse(url).hostname) if allow_saved and cookie is None else None
-                if not saved or not needs_sign_in(exc):
-                    raise
-                cookie = saved
-                info = read(cookie)
+                if saved and needs_sign_in(exc):
+                    cookie = saved
+                    info = read(cookie)
+                else:
+                    media = x_status_media(url)
+                    if not media:
+                        raise
+                    info = {'title': media['title'], 'webpage_url': url, 'duration': media['duration']}
             with lock:
                 jobs[job_id].update(percent=80, message='Preparing available tracks')
             is_playlist = info.get('_type') in ('playlist', 'multi_video')
@@ -308,9 +348,28 @@ def start_download(data):
                     saved = None
                     if data.get('auth_source', 'cookie') != 'none' and cookie_path is None and needs_sign_in(exc):
                         saved = cookie_file_for_host(urlparse(url).hostname)
-                    if not saved:
-                        raise
-                    fetch(saved)
+                    if saved:
+                        fetch(saved)
+                    else:
+                        media = x_status_media(url)
+                        if not media:
+                            raise
+                        import urllib.request
+                        source = Path(temporary) / 'x-status.mp4'
+                        request = urllib.request.Request(media['url'], headers={'User-Agent': 'Mozilla/5.0'})
+                        with urllib.request.urlopen(request, timeout=60) as response, open(source, 'wb') as output:
+                            while True:
+                                chunk = response.read(64 * 1024)
+                                if not chunk:
+                                    break
+                                output.write(chunk)
+                        with yt_dlp.YoutubeDL({'quiet': True}) as downloader:
+                            Export(downloader).run({
+                                'filepath': str(source),
+                                'title': media['title'],
+                                'id': 'x-status',
+                                'duration': media['duration'],
+                            })
             update(status='complete', percent=100, message='Saved to Download/TrimPlaylist/' + ('music' if fmt == 'mp3' else 'video') + '/')
         except Exception as exc:
             update(status='error', message=str(exc))

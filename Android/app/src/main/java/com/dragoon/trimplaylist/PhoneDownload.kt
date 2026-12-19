@@ -133,7 +133,10 @@ object PhoneDownload {
             val retry = if (cookiesFile == null && cookie.isNullOrBlank() && needsSignIn(error.message.orEmpty())) {
                 hostCookieFile(pageUrl)
             } else null
-            if (retry == null) error(shortYtdlpError(error, "Couldn't read that page"))
+            if (retry == null) {
+                xFallbackItem(pageUrl)?.let { return it }
+                error(shortYtdlpError(error, "Couldn't read that page"))
+            }
             usedCookies = retry
             val again = YoutubeDLRequest(pageUrl)
             applyAuth(again, null, retry)
@@ -142,6 +145,7 @@ object PhoneDownload {
             try {
                 YoutubeDL.getInstance().getInfo(again)
             } catch (second: Exception) {
+                xFallbackItem(pageUrl)?.let { return it }
                 error(shortYtdlpError(second, "Couldn't read that page"))
             }
         }
@@ -163,6 +167,38 @@ object PhoneDownload {
             cookiesFile = usedCookies?.absolutePath,
             cookieHeader = cookie,
         )
+    }
+
+    /** X can hide a post from yt-dlp while the video is still public. */
+    private fun xFallbackItem(pageUrl: String): Item? {
+        val host = runCatching { URL(pageUrl).host.orEmpty().lowercase() }.getOrDefault("")
+        if (!(host == "x.com" || host.endsWith(".x.com") || host == "twitter.com" || host.endsWith(".twitter.com"))) return null
+        val id = Regex("""/status/(\d+)""").find(pageUrl)?.groupValues?.get(1) ?: return null
+        val body = runCatching {
+            get("https://api.fxtwitter.com/i/status/$id", null, mapOf("User-Agent" to CHROME))
+        }.getOrNull() ?: return null
+        val tweet = JSONObject(body).optJSONObject("tweet") ?: return null
+        val videos = tweet.optJSONObject("media")?.optJSONArray("videos") ?: return null
+        if (videos.length() == 0) return null
+        val video = videos.getJSONObject(0)
+        var best = video.optString("url")
+        var bestRate = -1
+        val variants = video.optJSONArray("variants") ?: JSONArray()
+        for (index in 0 until variants.length()) {
+            val variant = variants.getJSONObject(index)
+            if (variant.optString("content_type") != "video/mp4") continue
+            val address = variant.optString("url")
+            val rate = variant.optInt("bitrate")
+            if (address.isNotBlank() && rate >= bestRate) {
+                best = address
+                bestRate = rate
+            }
+        }
+        if (!best.startsWith("http")) return null
+        val title = tweet.optString("text").replace('\n', ' ').trim().ifBlank { id }.take(80)
+        val author = tweet.optJSONObject("author")?.optString("name").orEmpty()
+        val durationMs = (video.optDouble("duration") * 1000).toInt().coerceAtLeast(0)
+        return Item(title, best, "mp4", true, artist = author, durationMs = durationMs, thumbUrl = video.optString("thumbnail_url"))
     }
 
     private fun needsSignIn(message: String): Boolean {
@@ -648,7 +684,10 @@ object PhoneDownload {
     private fun fetchTo(file: File, url: String, cookie: String?, onProgress: (Float) -> Unit) {
         val host = runCatching { URL(url).host.orEmpty() }.getOrDefault("")
         val mediaCookie = if (host.endsWith("youtube.com") || host.endsWith("youtu.be")) cookie else null
-        val connection = open(url, mediaCookie, mapOf("User-Agent" to "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"))
+        val agent = if (host.endsWith("youtube.com") || host.endsWith("youtu.be") || host.endsWith("googlevideo.com")) {
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"
+        } else CHROME
+        val connection = open(url, mediaCookie, mapOf("User-Agent" to agent))
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 20000
         connection.readTimeout = 0
