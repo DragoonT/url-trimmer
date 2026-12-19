@@ -7,7 +7,7 @@ panel.className='download-view';panel.hidden=true;
 panel.innerHTML=`<form class="card download-form">
 <div class="section-head"><h2>Trim URL</h2><button type="button" class="btn btn-ghost" id="downloadClose">Back to playlist</button></div>
 <label class="field">Download type<select class="input" name="source_kind"><option value="video">Single video</option><option value="playlist">Entire playlist</option></select></label>
-<label class="field"><span id="downloadUrlLabel">Video URL</span><input class="input" name="url" type="url" required placeholder="https://…"></label>
+<label class="field"><span id="downloadUrlLabel">Video URL</span><input class="input" name="url" type="text" required placeholder="https://… or x.com/i/status/…"></label>
 <label class="field" id="downloadMode">Mode<select class="input" name="mode"><option value="full">Full download</option><option value="trim">Trim</option></select></label>
 <label class="field">Format<select class="input" name="format"><option value="mp4">MP4 video</option><option value="mp3">MP3 music</option></select></label>
 <label class="field" id="downloadQuality">Video quality<select class="input" name="quality"><option value="best">Best available</option><option>1080</option><option>720</option><option>480</option><option>360</option></select></label>
@@ -109,7 +109,7 @@ function selectView(view){
 switchButton.onclick=()=>{menu.hidden=!menu.hidden;switchButton.setAttribute('aria-expanded',String(!menu.hidden));};
 menu.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>selectView(button.dataset.view));
 
-const APP_VERSION = '0.1.23';
+const APP_VERSION = '0.1.24';
 const APP_BUILT = 1797577635896;
 
 function newerVersion(remote, local) {
@@ -163,7 +163,7 @@ function checkForUpdate() {
       const remote = String(info.version || '');
       latest.textContent = remote ? 'Latest version '+remote : 'Latest version unavailable';
       if (updateReady(info)) {
-        const href = downloadUrl(info) || info.notes || 'https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.23';
+        const href = downloadUrl(info) || info.notes || 'https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.24';
         apply.hidden=false;
         apply.onclick=()=>{ window.location.href=href; };
         const same=remote===APP_VERSION;

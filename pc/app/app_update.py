@@ -10,7 +10,7 @@ import tempfile
 import threading
 import urllib.request
 
-APP_VERSION = "0.1.23"
+APP_VERSION = "0.1.24"
 APP_BUILT = 1797577635896
 LATEST_URL = "https://dragoont.github.io/url-trimmer/latest.json"
 

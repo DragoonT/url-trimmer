@@ -71,6 +71,15 @@ object PhoneDownload {
         stamp.writeText("${status ?: "ok"}\n${YoutubeDL.getInstance().versionName(context).orEmpty()}\n")
     }
 
+    /** A pasted address from any site, including one that omitted https. */
+    fun normalizePageUrl(raw: String): String {
+        val text = raw.trim()
+        val found = Regex("""https?://\S+""").find(text)?.value?.trimEnd(')', '.', ',', ';', ']')
+        if (found != null) return found
+        if (Regex("""(?:www\.)?[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:[/:?#]\S*)?""").matches(text)) return "https://$text"
+        error("Enter a video or playlist URL")
+    }
+
     fun items(
         pageUrl: String,
         audio: Boolean,
@@ -78,6 +87,7 @@ object PhoneDownload {
         cookie: String?,
         cookiesFile: File? = null,
     ): List<Item> {
+        val pageUrl = normalizePageUrl(pageUrl)
         val youtube = pageUrl.contains("youtube.com") || pageUrl.contains("youtu.be")
         if (!youtube) return listOf(genericItem(pageUrl, audio, maxHeight, cookie, cookiesFile))
         // Browser playback still works when this direct googlevideo link returns 403.
@@ -116,10 +126,24 @@ object PhoneDownload {
         applyAuth(request, cookie, cookiesFile)
         request.addOption("--no-update")
         request.addOption("--no-playlist")
+        var usedCookies = cookiesFile
         val info = try {
             YoutubeDL.getInstance().getInfo(request)
         } catch (error: Exception) {
-            error(shortYtdlpError(error, "Couldn't read that page"))
+            val retry = if (cookiesFile == null && cookie.isNullOrBlank() && needsSignIn(error.message.orEmpty())) {
+                hostCookieFile(pageUrl)
+            } else null
+            if (retry == null) error(shortYtdlpError(error, "Couldn't read that page"))
+            usedCookies = retry
+            val again = YoutubeDLRequest(pageUrl)
+            applyAuth(again, null, retry)
+            again.addOption("--no-update")
+            again.addOption("--no-playlist")
+            try {
+                YoutubeDL.getInstance().getInfo(again)
+            } catch (second: Exception) {
+                error(shortYtdlpError(second, "Couldn't read that page"))
+            }
         }
         val title = info.title?.takeIf { it.isNotBlank() }
             ?: pageUrl.substringBefore('?').substringAfterLast('/').ifBlank { "Download" }
@@ -136,9 +160,40 @@ object PhoneDownload {
             thumbUrl = thumb,
             ytdlp = true,
             maxHeight = maxHeight,
-            cookiesFile = cookiesFile?.absolutePath,
+            cookiesFile = usedCookies?.absolutePath,
             cookieHeader = cookie,
         )
+    }
+
+    private fun needsSignIn(message: String): Boolean {
+        val text = message.lowercase()
+        return listOf(
+            "nsfw", "authentication", "sign in", "log in", "login required",
+            "cookies", "age-restricted", "age restricted", "confirm your age", "not authorized",
+        ).any { text.contains(it) }
+    }
+
+    /** Cookies already stored for this site, used only when the page asks for a sign-in. */
+    private fun hostCookieFile(pageUrl: String): File? {
+        val host = runCatching { URL(pageUrl).host.orEmpty().lowercase() }.getOrDefault("")
+        if (host.isBlank()) return null
+        val manager = android.webkit.CookieManager.getInstance()
+        val domains = linkedSetOf(host, host.removePrefix("www.").removePrefix("m.").removePrefix("mobile."))
+        val lines = ArrayList<String>()
+        lines += "# Netscape HTTP Cookie File"
+        domains.forEach { domain ->
+            val raw = manager.getCookie("https://$domain") ?: return@forEach
+            raw.split(';').map { it.trim() }.filter { it.contains('=') }.forEach { pair ->
+                val name = pair.substringBefore('=').trim()
+                val value = pair.substringAfter('=').trim()
+                if (name.isBlank()) return@forEach
+                lines += "$domain\tTRUE\t/\tFALSE\t0\t$name\t$value"
+            }
+        }
+        if (lines.size <= 1) return null
+        val temp = File.createTempFile("ytdlp-site", ".txt")
+        temp.writeText(lines.joinToString("\n") + "\n")
+        return temp
     }
 
     private fun ensureEngine() {
@@ -163,6 +218,7 @@ object PhoneDownload {
     }
 
     fun catalog(pageUrl: String, cookie: String?): List<Pair<String, String>> {
+        val pageUrl = normalizePageUrl(pageUrl)
         val youtube = pageUrl.contains("youtube.com") || pageUrl.contains("youtu.be")
         if (!youtube) {
             val name = pageUrl.substringBefore('?').substringAfterLast('/').ifBlank { "Online" }
@@ -450,18 +506,22 @@ object PhoneDownload {
     }
 
     private fun directItem(pageUrl: String, cookie: String?): Item {
-        val connection = open(pageUrl, cookie, null)
+        val connection = open(pageUrl, cookie, null, CHROME)
         connection.requestMethod = "GET"
         connection.instanceFollowRedirects = true
         val code = connection.responseCode
-        val type = connection.contentType.orEmpty()
+        val type = connection.contentType.orEmpty().lowercase()
         connection.disconnect()
         if (code >= 400) error("The link returned $code")
-        if (type.startsWith("text/html")) error("That page is not a media file this phone can save")
         val path = pageUrl.substringBefore('?').substringAfterLast('/')
-        val ext = path.substringAfterLast('.', "mp4").lowercase().take(4)
+        val ext = path.substringAfterLast('.', "").lowercase()
+        val mediaExt = ext in setOf("mp4", "m4v", "mov", "mkv", "webm", "m4a", "mp3", "aac", "opus", "wav", "flac", "ogg")
+        val mediaType = type.startsWith("video/") || type.startsWith("audio/") || type.contains("mpegurl")
+        // A site page is often HTML, or a block page with no media type. yt-dlp reads the page.
+        if (!mediaType && !mediaExt) error("That page is not a media file this phone can save")
         val video = type.startsWith("video") || ext in setOf("mp4", "m4v", "mov", "mkv", "webm")
-        return Item(path.ifBlank { "Download" }, pageUrl, if (ext.length in 2..4) ext else if (video) "mp4" else "m4a", video)
+        val savedExt = if (ext.length in 2..4) ext else if (video) "mp4" else "m4a"
+        return Item(path.ifBlank { "Download" }, pageUrl, savedExt, video)
     }
 
     fun save(dir: File, item: Item, cookie: String?, onProgress: (Float) -> Unit): File {
@@ -497,7 +557,7 @@ object PhoneDownload {
             val format = "bv*[vcodec^=avc1][height<=$height]+ba[acodec^=mp4a]/" +
                 "bv*[vcodec^=avc1][height<=$height]+ba/" +
                 "b[vcodec^=avc1][height<=$height]/" +
-                "bv*[height<=$height]+ba/b[height<=$height]"
+                "bv*[height<=$height]+ba/b[height<=$height]/b/best"
             request.addOption("-f", format)
             request.addOption("--merge-output-format", "mp4")
             request.addOption("-S", "res:$height,codec:h264")
@@ -509,7 +569,39 @@ object PhoneDownload {
                 if (fraction > 0f) onProgress(fraction)
             }
         } catch (error: Exception) {
-            error(shortYtdlpError(error, "yt-dlp could not download that link"))
+            val retry = if (item.cookiesFile.isNullOrBlank() && item.cookieHeader.isNullOrBlank() && needsSignIn(error.message.orEmpty())) {
+                hostCookieFile(item.url)
+            } else null
+            if (retry == null) error(shortYtdlpError(error, "yt-dlp could not download that link"))
+            val again = YoutubeDLRequest(item.url)
+            applyAuth(again, null, retry)
+            again.addOption("--no-update")
+            again.addOption("--no-mtime")
+            again.addOption("--no-playlist")
+            again.addOption("-o", template)
+            if (!item.video) {
+                again.addOption("-f", "bestaudio/best")
+                again.addOption("-x")
+                again.addOption("--audio-format", "m4a")
+                again.addOption("--audio-quality", "0")
+            } else {
+                val height = if (item.maxHeight > 0) item.maxHeight else 1080
+                val format = "bv*[vcodec^=avc1][height<=$height]+ba[acodec^=mp4a]/" +
+                    "bv*[vcodec^=avc1][height<=$height]+ba/" +
+                    "b[vcodec^=avc1][height<=$height]/" +
+                    "bv*[height<=$height]+ba/b[height<=$height]/b/best"
+                again.addOption("-f", format)
+                again.addOption("--merge-output-format", "mp4")
+                again.addOption("-S", "res:$height,codec:h264")
+            }
+            try {
+                YoutubeDL.getInstance().execute(again, token) { progress, _, _ ->
+                    val fraction = (progress / 100f).coerceIn(0f, 0.99f)
+                    if (fraction > 0f) onProgress(fraction)
+                }
+            } catch (second: Exception) {
+                error(shortYtdlpError(second, "yt-dlp could not download that link"))
+            }
         }
         val produced = dir.listFiles()
             ?.filter { it.isFile && it.name.startsWith(token) }
@@ -658,11 +750,11 @@ object PhoneDownload {
         return text
     }
 
-    private fun open(url: String, cookie: String?, extra: Map<String, String>?): HttpURLConnection {
+    private fun open(url: String, cookie: String?, extra: Map<String, String>?, agent: String = "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"): HttpURLConnection {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 20000
         connection.readTimeout = 30000
-        connection.setRequestProperty("User-Agent", "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip")
+        connection.setRequestProperty("User-Agent", agent)
         if (!cookie.isNullOrBlank()) connection.setRequestProperty("Cookie", cookie)
         extra?.forEach { (key, value) -> connection.setRequestProperty(key, value) }
         return connection

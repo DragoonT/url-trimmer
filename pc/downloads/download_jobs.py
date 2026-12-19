@@ -48,6 +48,52 @@ def trim_save_dir(fmt: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 
+def page_url(raw):
+    """Accept a pasted site address, with or without https, from any host."""
+    text = str(raw or '').strip()
+    match = re.search(r'https?://[^\s<>"\']+', text)
+    if match:
+        return match.group(0).rstrip(').,;]')
+    if re.fullmatch(r'(?:www\.)?[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:[/:?#]\S*)?', text):
+        return 'https://' + text
+    raise ValueError('Enter a valid video or playlist URL')
+
+
+def cookie_file_for_host(host):
+    """A saved cookies.txt whose domain matches this site, if one exists."""
+    host = (host or '').lower().lstrip('.')
+    if not host:
+        return None
+    folder = app_dir() / 'cookies'
+    if not folder.is_dir():
+        return None
+    for path in sorted(folder.glob('*.txt')):
+        if path.name.lower() == 'readme.txt':
+            continue
+        try:
+            lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if line.startswith('#HttpOnly_'):
+                line = line[len('#HttpOnly_'):]
+            if not line or line.startswith('#'):
+                continue
+            domain = line.split('\t', 1)[0].lstrip('.').lower()
+            if domain and (host == domain or host.endswith('.' + domain)):
+                return path
+    return None
+
+
+def needs_sign_in(message):
+    text = str(message).lower()
+    return any(word in text for word in (
+        'nsfw', 'authentication', 'sign in', 'log in', 'login required',
+        'cookies', 'age-restricted', 'age restricted', 'confirm your age',
+        'not authorized', 'private video',
+    ))
+
+
 def download_cookie_path(data):
     if data.get('auth_source', 'cookie') not in ('cookie', 'platform', 'extension', 'none'):
         raise ValueError('Choose a valid authentication method')
@@ -72,28 +118,37 @@ def download_cookie_path(data):
 
 
 def preview_download(data):
-    url = str(data.get('url', '')).strip()
-    if urlparse(url).scheme not in ('http', 'https'):
-        raise ValueError('Enter a valid video or playlist URL')
+    url = page_url(data.get('url', ''))
     cookie = download_cookie_path(data)
+    allow_saved = data.get('auth_source', 'cookie') != 'none'
     job_id = uuid.uuid4().hex
     with lock:
         jobs[job_id] = {'status': 'running', 'message': 'Preparing URL', 'percent': 0, 'files': []}
+    def read(cookie_path):
+        import yt_dlp
+        # Preview must expand a playlist so the user can choose one video or the
+        # entire list.  This only reads metadata; it never downloads media.
+        options = {'quiet': True, 'extract_flat': 'in_playlist', 'skip_download': True,
+                   'noplaylist': False, 'js_runtimes': {'deno': {}, 'node': {}}, 'socket_timeout': 30}
+        if cookie_path:
+            options['cookiefile'] = str(cookie_path)
+        with yt_dlp.YoutubeDL(options) as downloader:
+            return downloader.extract_info(url, download=False)
     def worker():
+        nonlocal cookie
         try:
-            import yt_dlp
-            # Preview must expand a playlist so the user can choose one video or the
-            # entire list.  This only reads metadata; it never downloads media.
-            options = {'quiet': True, 'extract_flat': 'in_playlist', 'skip_download': True,
-                       'noplaylist': False, 'js_runtimes': {'deno': {}, 'node': {}}, 'socket_timeout': 30}
-            if cookie:
-                options['cookiefile'] = str(cookie)
             with lock:
                 jobs[job_id].update(percent=20, message='Connecting to platform')
-            with yt_dlp.YoutubeDL(options) as downloader:
-                with lock:
-                    jobs[job_id].update(percent=45, message='Reading video or playlist')
-                info = downloader.extract_info(url, download=False)
+            with lock:
+                jobs[job_id].update(percent=45, message='Reading video or playlist')
+            try:
+                info = read(cookie)
+            except Exception as exc:
+                saved = cookie_file_for_host(urlparse(url).hostname) if allow_saved and cookie is None else None
+                if not saved or not needs_sign_in(exc):
+                    raise
+                cookie = saved
+                info = read(cookie)
             with lock:
                 jobs[job_id].update(percent=80, message='Preparing available tracks')
             is_playlist = info.get('_type') in ('playlist', 'multi_video')
@@ -124,9 +179,7 @@ def preview_download(data):
 
 
 def start_download(data):
-    url = str(data.get('url', '')).strip()
-    if urlparse(url).scheme not in ('http', 'https'):
-        raise ValueError('Enter a valid video or playlist URL')
+    url = page_url(data.get('url', ''))
     mode = data.get('mode', 'full')
     fmt = data.get('format', 'mp4')
     quality = str(data.get('quality', 'best'))
@@ -198,7 +251,9 @@ def start_download(data):
                 elif not data.get('playlist'):
                     options['playlist_items'] = '1'
                 cap = '' if quality == 'best' else '[height<=' + quality + ']'
-                options['format'] = 'bestaudio/best' if fmt == 'mp3' else 'bestvideo' + cap + '+bestaudio/best' + cap
+                # A site that does not report a height still has to match, or the
+                # download stops even though the page has a video.
+                options['format'] = 'bestaudio/best' if fmt == 'mp3' else 'bestvideo' + cap + '+bestaudio/best' + cap + '/best' + cap + '/best'
                 if cookie_path:
                     options['cookiefile'] = str(cookie_path)
                 class Export(yt_dlp.postprocessor.PostProcessor):
@@ -239,9 +294,23 @@ def start_download(data):
                             jobs[job_id]['files'].append(destination.name)
                             jobs[job_id]['paths'].append(str(destination))
                         return [], info
-                with yt_dlp.YoutubeDL(options) as downloader:
-                    downloader.add_post_processor(Export(downloader), when='after_move')
-                    downloader.download([url])
+                def fetch(cookie_file):
+                    if cookie_file:
+                        options['cookiefile'] = str(cookie_file)
+                    else:
+                        options.pop('cookiefile', None)
+                    with yt_dlp.YoutubeDL(options) as downloader:
+                        downloader.add_post_processor(Export(downloader), when='after_move')
+                        downloader.download([url])
+                try:
+                    fetch(cookie_path)
+                except Exception as exc:
+                    saved = None
+                    if data.get('auth_source', 'cookie') != 'none' and cookie_path is None and needs_sign_in(exc):
+                        saved = cookie_file_for_host(urlparse(url).hostname)
+                    if not saved:
+                        raise
+                    fetch(saved)
             update(status='complete', percent=100, message='Saved to Download/TrimPlaylist/' + ('music' if fmt == 'mp3' else 'video') + '/')
         except Exception as exc:
             update(status='error', message=str(exc))

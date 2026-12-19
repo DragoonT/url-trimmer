@@ -164,9 +164,10 @@ internal fun MainActivity.urlPage(): View {
         }
         form.addView(spaceH(8))
         form.addView(solid(if (picking) "Download selected" else "Start download") {
-            val entered = url.text.toString().trim()
-            if (!entered.startsWith("http://") && !entered.startsWith("https://")) {
-                toast("Enter a video or playlist URL")
+            val entered = try {
+                PhoneDownload.normalizePageUrl(url.text.toString())
+            } catch (error: Exception) {
+                toast(error.message ?: "Enter a video or playlist URL")
                 return@solid
             }
             if (downloadBusy) {
