@@ -382,7 +382,6 @@ internal fun MainActivity.signInPage(): View {
                 }
             }
         }
-        var switchedGoogle = false
         val watch = object : Runnable {
             override fun run() {
                 if (!status.isAttachedToWindow) return
@@ -393,30 +392,6 @@ internal fun MainActivity.signInPage(): View {
                     toast("Signed in to ${names[downloadPlatform]}")
                     onBackPressed()
                     return
-                }
-                val page = pages.lastOrNull()
-                if (downloadPlatform == 3 && page != null && !switchedGoogle) {
-                    page.evaluateJavascript(
-                        """
-                        (function(){
-                          var text = document.body ? document.body.innerText : '';
-                          if (text.indexOf('temporarily limited') < 0) return 'ok';
-                          var nodes = document.querySelectorAll('div[role="button"], button, a');
-                          for (var i = 0; i < nodes.length; i++) {
-                            if ((nodes[i].innerText || '').indexOf('Continue with Google') >= 0) {
-                              nodes[i].click();
-                              return 'google';
-                            }
-                          }
-                          return 'limited';
-                        })()
-                        """.trimIndent(),
-                    ) { raw ->
-                        if (raw?.contains("google") == true) {
-                            switchedGoogle = true
-                            status.text = "X limited this login. Switched to Google sign-in."
-                        }
-                    }
                 }
                 status.postDelayed(this, 1000)
             }
