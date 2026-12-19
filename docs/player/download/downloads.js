@@ -110,8 +110,8 @@ function selectView(view){
 switchButton.onclick=()=>{menu.hidden=!menu.hidden;switchButton.setAttribute('aria-expanded',String(!menu.hidden));};
 menu.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>selectView(button.dataset.view));
 
-const APP_VERSION = '0.1.25';
-const APP_BUILT = 1797705078533;
+const APP_VERSION = '0.1.30';
+const APP_BUILT = 1797706147328;
 
 function newerVersion(remote, local) {
   const a = String(remote).split('.').map(Number);
@@ -164,7 +164,7 @@ function checkForUpdate() {
       const remote = String(info.version || '');
       latest.textContent = remote ? 'Latest version '+remote : 'Latest version unavailable';
       if (updateReady(info)) {
-        const href = downloadUrl(info) || info.notes || 'https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.25';
+        const href = downloadUrl(info) || info.notes || 'https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.30';
         apply.hidden=false;
         apply.onclick=()=>{ window.location.href=href; };
         const same=remote===APP_VERSION;

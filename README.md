@@ -6,7 +6,7 @@
 
 Trim Playlist keeps a playlist and can download or trim a video URL. You do that in the app: the Windows window, the same screen in a browser, or the Android and iOS apps.
 
-What changed in this build is in the [release note](https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.25).
+What changed in this build is in the [release note](https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.30).
 
 ## Download this build
 
@@ -17,7 +17,7 @@ The same files are on the [Trim Playlist website](https://dragoont.github.io/url
 | [Windows](https://dragoont.github.io/url-trimmer/downloads/Windows/TrimPlaylist-Windows.zip) | Windows | Unzip it. Open **Trim Playlist** inside the `TrimPlaylist` folder. |
 | [Windows installer](https://dragoont.github.io/url-trimmer/downloads/Windows/TrimPlaylist-Setup.exe) | Windows | Run the installer. Open **Trim Playlist** from the Start menu. You can also add a desktop shortcut during setup. |
 | [Linux](https://dragoont.github.io/url-trimmer/downloads/Linux/TrimPlaylist-Linux.tar.gz) | Linux | Unpack it. Run `start.sh` inside the `TrimPlaylist` folder. |
-| [Android](https://github.com/DragoonT/url-trimmer/releases/download/v0.1.25/TrimPlaylist-0.1.25.apk) | Android | Install the APK. If this phone already has 0.1.0, uninstall that copy first. |
+| [Android](https://github.com/DragoonT/url-trimmer/releases/download/v0.1.30/TrimPlaylist-0.1.30.apk) | Android | Install the APK. If this phone already has 0.1.0, uninstall that copy first. |
 | [iPhone and iPad](https://dragoont.github.io/url-trimmer/downloads/iOS/TrimPlaylist-iOS.ipa) | iPhone and iPad | Open the IPA. If this phone already has 0.1.0, uninstall that copy first. |
 | [Other OS](https://dragoont.github.io/url-trimmer/downloads/Other-OS/TrimPlaylist-Other-OS.zip) | Other OS | Unzip it, then follow the system notes below. |
 
@@ -29,7 +29,7 @@ For Other OS, install Python 3. On a Mac, unzip it and run `pc/start-macos.comma
 
 ## Phone
 
-Windows and Android are version 0.1.25. Building the phone apps is described in the [Android](Android/README.md) and [iOS](iOS/README.md) pages.
+Windows and Android are version 0.1.30. Building the phone apps is described in the [Android](Android/README.md) and [iOS](iOS/README.md) pages.
 
 ## In the app
 
