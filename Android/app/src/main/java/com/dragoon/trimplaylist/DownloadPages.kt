@@ -316,39 +316,65 @@ internal fun MainActivity.signInPage(): View {
             setBackgroundColor(Color.rgb(232, 236, 242))
         }
         root.addView(status)
-        val web = WebView(this).apply { setBackgroundColor(Color.WHITE) }
-        val cookies = CookieManager.getInstance()
-        cookies.setAcceptCookie(true)
-        cookies.setAcceptThirdPartyCookies(web, true)
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        web.settings.javaScriptCanOpenWindowsAutomatically = true
-        web.settings.setSupportMultipleWindows(true)
-        web.settings.mediaPlaybackRequiresUserGesture = true
-        // X serves its login scripts for the browser version in this string. A fixed
-        // Chrome version that does not match this phone's WebView leaves the page blank.
-        web.settings.userAgentString = WebSettings.getDefaultUserAgent(this)
+        val activity = this
+        val holder = FrameLayout(this).apply { setBackgroundColor(Color.WHITE) }
+        val pages = ArrayDeque<WebView>()
+        val browserUa = WebSettings.getDefaultUserAgent(this)
             .replace("; wv", "")
             .replace("Version/4.0 ", "")
-        web.webViewClient = object : WebViewClient() {
+        lateinit var client: WebViewClient
+        lateinit var chrome: WebChromeClient
+        fun prepare(page: WebView) {
+            page.setBackgroundColor(Color.WHITE)
+            val cookies = CookieManager.getInstance()
+            cookies.setAcceptCookie(true)
+            cookies.setAcceptThirdPartyCookies(page, true)
+            page.settings.javaScriptEnabled = true
+            page.settings.domStorageEnabled = true
+            page.settings.javaScriptCanOpenWindowsAutomatically = true
+            page.settings.setSupportMultipleWindows(true)
+            page.settings.mediaPlaybackRequiresUserGesture = true
+            page.settings.userAgentString = browserUa
+            page.webViewClient = client
+            page.webChromeClient = chrome
+        }
+        fun show(page: WebView) {
+            holder.removeAllViews()
+            holder.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        client = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 if (scheme == "http" || scheme == "https") return false
+                if (scheme == "intent") {
+                    val opened = runCatching {
+                        val intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+                        intent.addCategory(Intent.CATEGORY_BROWSABLE)
+                        intent.component = null
+                        intent.selector = null
+                        startActivity(intent)
+                    }.isSuccess
+                    if (!opened) {
+                        val next = externalFallback(uri)
+                        if (next != null) view.loadUrl(next)
+                        else status.text = "Approve the Google prompt on this phone, then return here"
+                    }
+                    return true
+                }
                 val next = externalFallback(uri)
                 if (next != null) view.loadUrl(next)
                 else status.text = "That link stays inside Trim Playlist"
                 return true
             }
             override fun onPageFinished(view: WebView?, url: String?) {
-                status.text = "Sign in on this page, then tap Done"
                 val page = view ?: return
-                page.postDelayed({
-                    page.evaluateJavascript("(document.body && document.body.innerText || '').trim().length") { raw ->
-                        val length = raw?.trim('"')?.toIntOrNull() ?: 0
-                        if (length == 0) status.text = "The sign-in page stayed blank. Close it and tap Sign in again."
-                    }
-                }, 4000)
+                if (url.isNullOrBlank() || url == "about:blank") {
+                    if (page.canGoBack()) page.goBack()
+                    else status.text = "The sign-in step came back blank. Tap Sign in again."
+                    return
+                }
+                status.text = "Sign in on this page, then tap Done"
             }
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) {
@@ -356,27 +382,35 @@ internal fun MainActivity.signInPage(): View {
                 }
             }
         }
-        web.webChromeClient = object : WebChromeClient() {
+        chrome = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (newProgress in 1..99) status.text = "Loading ${names[downloadPlatform]} · $newProgress%"
             }
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
-                val popup = WebView(view.context)
-                popup.settings.javaScriptEnabled = true
-                popup.webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(popupView: WebView, request: WebResourceRequest): Boolean {
-                        view.loadUrl(request.url.toString())
-                        return true
-                    }
-                }
+                // Google's account and 2FA step open a new window. Keep it on screen.
+                val popup = WebView(activity)
+                prepare(popup)
                 val transport = resultMsg.obj as WebView.WebViewTransport
                 transport.webView = popup
                 resultMsg.sendToTarget()
+                pages.addLast(popup)
+                show(popup)
                 return true
             }
+            override fun onCloseWindow(window: WebView) {
+                if (pages.size > 1 && window == pages.last()) {
+                    pages.removeLast()
+                    window.destroy()
+                    show(pages.last())
+                }
+            }
         }
+        val web = WebView(this)
+        prepare(web)
+        pages.addLast(web)
+        show(web)
         web.loadUrl(urls[downloadPlatform])
-        root.addView(web, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        root.addView(holder, LinearLayout.LayoutParams(MATCH, 0, 1f))
         return root
     }
 
