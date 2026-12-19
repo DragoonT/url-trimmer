@@ -382,9 +382,51 @@ internal fun MainActivity.signInPage(): View {
                 }
             }
         }
+        var switchedGoogle = false
+        val watch = object : Runnable {
+            override fun run() {
+                if (!status.isAttachedToWindow) return
+                if (sessionSaved()) {
+                    getSharedPreferences("trim-playlist", MODE_PRIVATE).edit().putBoolean(platformKey(), true).apply()
+                    downloadAuth = 1
+                    saveTrim()
+                    toast("Signed in to ${names[downloadPlatform]}")
+                    onBackPressed()
+                    return
+                }
+                val page = pages.lastOrNull()
+                if (downloadPlatform == 3 && page != null && !switchedGoogle) {
+                    page.evaluateJavascript(
+                        """
+                        (function(){
+                          var text = document.body ? document.body.innerText : '';
+                          if (text.indexOf('temporarily limited') < 0) return 'ok';
+                          var nodes = document.querySelectorAll('div[role="button"], button, a');
+                          for (var i = 0; i < nodes.length; i++) {
+                            if ((nodes[i].innerText || '').indexOf('Continue with Google') >= 0) {
+                              nodes[i].click();
+                              return 'google';
+                            }
+                          }
+                          return 'limited';
+                        })()
+                        """.trimIndent(),
+                    ) { raw ->
+                        if (raw?.contains("google") == true) {
+                            switchedGoogle = true
+                            status.text = "X limited this login. Switched to Google sign-in."
+                        }
+                    }
+                }
+                status.postDelayed(this, 1000)
+            }
+        }
+        status.postDelayed(watch, 1500)
         chrome = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                if (newProgress in 1..99) status.text = "Loading ${names[downloadPlatform]} · $newProgress%"
+                if (newProgress in 1..99 && status.text.startsWith("Loading")) {
+                    status.text = "Loading ${names[downloadPlatform]} · $newProgress%"
+                }
             }
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                 // Google's account and 2FA step open a new window. Keep it on screen.
@@ -424,6 +466,19 @@ internal fun MainActivity.externalFallback(uri: Uri): String? {
             if ((inner == "http" || inner == "https") && body.startsWith("//")) return "$inner:$body"
         }
         return null
+    }
+
+internal fun MainActivity.platformForUrl(pageUrl: String): Int? {
+        val host = Uri.parse(pageUrl).host?.lowercase().orEmpty()
+        return when {
+            host.contains("youtube.com") || host.contains("youtu.be") -> 0
+            host.contains("facebook.com") -> 1
+            host.contains("instagram.com") -> 2
+            host == "x.com" || host.endsWith(".x.com") || host.contains("twitter.com") -> 3
+            host.contains("tiktok.com") -> 4
+            host.contains("twitch.tv") -> 5
+            else -> null
+        }
     }
 
 internal fun MainActivity.sessionSaved(): Boolean {
@@ -527,9 +582,15 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
         val cap = watchHeight()
         val heights = intArrayOf(cap, minOf(1080, cap), minOf(720, cap), minOf(480, cap), minOf(360, cap))
         val maxHeight = heights.getOrElse(downloadQuality) { cap }
-        val cookieHost = if (pages.firstOrNull()?.contains("youtu") == true) "www.youtube.com" else (Uri.parse(pages.firstOrNull().orEmpty()).host ?: "youtube.com")
+        val firstPage = pages.firstOrNull().orEmpty()
+        platformForUrl(firstPage)?.let { platform ->
+            downloadPlatform = platform
+            downloadAuth = 1
+            saveTrim()
+        }
+        val cookieHost = if (firstPage.contains("youtu")) "www.youtube.com" else (Uri.parse(firstPage).host ?: "youtube.com")
         val cookie = authCookieHeader(cookieHost)
-        val cookiesFile = authCookiesFile(pages.firstOrNull().orEmpty())
+        val cookiesFile = authCookiesFile(firstPage)
         reportDownload("Starting · 0%", 0f)
         Thread {
             try {
@@ -572,7 +633,19 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
                 reportDownload("$summary · 100%", 1f)
                 runOnUiThread { offerDownloadedTracks(saved) }
             } catch (error: Exception) {
-                reportDownload(error.message ?: "Download failed", 0f)
+                val message = error.message ?: "Download failed"
+                val platform = platformForUrl(firstPage)
+                runOnUiThread {
+                    if (platform != null && !sessionSaved()) {
+                        downloadPlatform = platform
+                        downloadAuth = 1
+                        saveTrim()
+                        open(Page.SIGNIN)
+                        reportDownload("Sign in, then start the download again", 0f)
+                    } else {
+                        reportDownload(message, 0f)
+                    }
+                }
             } finally {
                 downloadBusy = false
             }
