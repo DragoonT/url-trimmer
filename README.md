@@ -16,9 +16,10 @@ The same files are on the [Trim Playlist website](https://dragoont.github.io/url
 |----------|----------------|----------------|
 | [Windows](https://dragoont.github.io/url-trimmer/downloads/Windows/TrimPlaylist-Windows.zip) | Windows | Unzip it. Open **Trim Playlist** inside the `TrimPlaylist` folder. |
 | [Windows installer](https://dragoont.github.io/url-trimmer/downloads/Windows/TrimPlaylist-Setup.exe) | Windows | Run the installer. Open **Trim Playlist** from the Start menu. You can also add a desktop shortcut during setup. |
-| [Linux](https://dragoont.github.io/url-trimmer/downloads/Linux/TrimPlaylist-Linux.tar.gz) | Linux | Unpack it. Run `start.sh` inside the `TrimPlaylist` folder. |
+| [Linux](https://github.com/DragoonT/url-trimmer/releases/download/v0.1.30/TrimPlaylist-Linux.tar.gz) | Linux | Unpack it. Run `start.sh` inside the `TrimPlaylist` folder. |
+| [macOS](https://github.com/DragoonT/url-trimmer/releases/download/v0.1.30/TrimPlaylist-macOS.dmg) | macOS | Open the disk image and drag Trim Playlist to Applications. |
 | [Android](https://github.com/DragoonT/url-trimmer/releases/download/v0.1.30/TrimPlaylist-0.1.30.apk) | Android | Install the APK. If this phone already has 0.1.0, uninstall that copy first. |
-| [iPhone and iPad](https://dragoont.github.io/url-trimmer/downloads/iOS/TrimPlaylist-iOS.ipa) | iPhone and iPad | Open the IPA. If this phone already has 0.1.0, uninstall that copy first. |
+| [iPhone and iPad](https://github.com/DragoonT/url-trimmer/releases/download/v0.1.30/TrimPlaylist-iOS.ipa) | iPhone and iPad | Open the IPA. If this phone already has 0.1.0, uninstall that copy first. |
 | [Other OS](https://dragoont.github.io/url-trimmer/downloads/Other-OS/TrimPlaylist-Other-OS.zip) | Other OS | Unzip it, then follow the system notes below. |
 
 The Windows zip and the installer already include what the app needs. You do not install Python yourself for those two files.
