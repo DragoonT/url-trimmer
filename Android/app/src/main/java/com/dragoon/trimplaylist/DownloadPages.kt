@@ -716,8 +716,10 @@ internal fun MainActivity.authCookiesFile(pageUrl: String): File? {
             raw.split(';').map { it.trim() }.filter { it.contains('=') }.forEach { pair ->
                 val name = pair.substringBefore('=').trim()
                 val value = pair.substringAfter('=').trim()
-                if (name.isBlank()) return@forEach
-                lines += "$domain\tTRUE\t/\tFALSE\t0\t$name\t$value"
+                if (name.isBlank() || name.contains('\t') || value.contains('\t') || value.contains('\n')) return@forEach
+                // Netscape cookies.txt requires FALSE when the domain has no leading dot.
+                val cookieDomain = if (domain.startsWith(".")) domain else ".$domain"
+                lines += "$cookieDomain\tTRUE\t/\tFALSE\t0\t$name\t$value"
             }
         }
         if (lines.size <= 1) return null
