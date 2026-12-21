@@ -75,7 +75,7 @@ internal fun MainActivity.playerPage(): View {
         if (track?.video == true) return videoPlayer(track)
         val root = column(px(18), px(12), px(18), px(16)).apply { setBackgroundColor(cardBg()) }
         val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(ghost("⌄") { onBackPressed() })
+        top.addView(ghost("⌄") { handleBack() }.apply { contentDescription = "Close player" })
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         if (track?.video == true && !fullscreen) {
             playerQuality = ghost(playbackQuality) { qualityMenu() }
@@ -137,11 +137,13 @@ internal fun MainActivity.playerPage(): View {
         root.addView(controls)
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         root.addView(TextView(this).apply {
-            text = "QUEUE"
+            text = "Queue"
+            contentDescription = "Queue"
             setTextColor(ink())
             gravity = Gravity.CENTER
             textSize = 13f
             setPadding(0, px(12), 0, px(8))
+            minHeight = px(48)
             setOnClickListener { open(Page.QUEUE) }
         })
         return root
@@ -184,7 +186,7 @@ internal fun MainActivity.queuePage(): View {
         sheet.setPadding(px(16), px(10), px(16), px(12))
         val handle = View(this).apply { background = rounded(Color.rgb(190, 190, 190), 4) }
         sheet.addView(handle, LinearLayout.LayoutParams(px(46), px(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(12) })
-        sheet.addView(label("QUEUE", 16f, ink(), true).apply { gravity = Gravity.CENTER })
+        sheet.addView(label("Queue", 16f, ink(), true).apply { gravity = Gravity.CENTER })
         val from = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(12), 0, px(8)) }
         val fromText = column(0, 0, 0, 0)
         fromText.addView(muted("Playing from"))
@@ -232,12 +234,12 @@ internal fun MainActivity.refreshMini() {
         text.addView(miniTitle)
         text.addView(lineView(track))
         bar.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
-        bar.addView(iconButton("prev", false, false) { step(-1) }.apply { layoutParams = LinearLayout.LayoutParams(px(36), px(36)) })
+        bar.addView(iconButton("prev", false, false) { step(-1) }.apply { layoutParams = LinearLayout.LayoutParams(px(48), px(48)) })
         miniPlay = iconButton(if (engine.playing()) "pause" else "play", false, false) { togglePlay() }.apply {
-            layoutParams = LinearLayout.LayoutParams(px(36), px(36))
+            layoutParams = LinearLayout.LayoutParams(px(48), px(48))
         }
         bar.addView(miniPlay)
-        bar.addView(iconButton("next", false, false) { step(1) }.apply { layoutParams = LinearLayout.LayoutParams(px(36), px(36)) })
+        bar.addView(iconButton("next", false, false) { step(1) }.apply { layoutParams = LinearLayout.LayoutParams(px(48), px(48)) })
         miniWrap.addView(bar)
     }
 
@@ -253,8 +255,10 @@ internal fun MainActivity.refreshClock() {
         }
         val playing = engine.playing()
         playerPlay?.kind = if (playing) "pause" else "play"
+        playerPlay?.describe()
         playerPlay?.invalidate()
         miniPlay?.kind = if (playing) "pause" else "play"
+        miniPlay?.describe()
         miniPlay?.invalidate()
         playerShuffle?.let {
             it.lit = library.shuffle
@@ -661,7 +665,8 @@ internal fun MainActivity.videoPlayer(track: Track): View {
         playerArtist = muted(track.let { trackLine(it) })
         below.addView(playerArtist)
         below.addView(TextView(this).apply {
-            text = "QUEUE"
+            text = "Queue"
+            contentDescription = "Queue"
             setTextColor(ink())
             textSize = 13f
             setPadding(0, px(18), 0, px(8))
@@ -709,8 +714,11 @@ internal fun MainActivity.youtubeChrome(track: Track): View {
             setBackgroundColor(Color.argb(120, 0, 0, 0))
         }
         top.addView(ghost("⌄") {
-            if (fullscreen) exitFullscreen() else onBackPressed()
-        }.apply { setTextColor(Color.WHITE) })
+            if (fullscreen) exitFullscreen() else handleBack()
+        }.apply {
+            setTextColor(Color.WHITE)
+            contentDescription = "Close player"
+        })
         playerVideoTitle = label(track.title, 15f, Color.WHITE, true).apply {
             visibility = if (fullscreen) View.VISIBLE else View.GONE
             maxLines = 1
@@ -719,7 +727,10 @@ internal fun MainActivity.youtubeChrome(track: Track): View {
         top.addView(ghost("⚙") {
             shell.removeCallbacks(hideFullscreenChrome)
             playerSettingsMenu()
-        }.apply { setTextColor(Color.WHITE) })
+        }.apply {
+            setTextColor(Color.WHITE)
+            contentDescription = "Player settings"
+        })
         chrome.addView(top, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
         val center = row().apply { gravity = Gravity.CENTER }
         center.addView(iconButton("prev", false, false) { step(-1); revealFullscreenChrome() })

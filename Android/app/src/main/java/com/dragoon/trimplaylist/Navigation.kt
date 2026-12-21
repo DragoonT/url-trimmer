@@ -66,45 +66,32 @@ import org.json.JSONObject
 
 
 internal fun MainActivity.titleBar(title: String): View {
-        val line = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        val button = FrameLayout(this).apply {
-            setOnClickListener { openNav() }
-            layoutParams = LinearLayout.LayoutParams(px(40), px(40))
-            addView(MenuIcon(this@titleBar, ink()), FrameLayout.LayoutParams(MATCH, MATCH))
+        return label(title, 22f, ink(), true).apply {
+            setPadding(0, px(4), 0, px(8))
+            contentDescription = title
         }
-        line.addView(button)
-        line.addView(label(title, 20f, ink(), true).apply { setPadding(px(12), 0, 0, 0) })
-        return line
     }
 
 internal fun MainActivity.buildNav() {
-        navScrim = View(this).apply {
-            setBackgroundColor(0x99000000.toInt())
-            visibility = View.GONE
-            setOnClickListener { closeNav() }
+        bottomNav = row().apply {
+            gravity = Gravity.CENTER
+            setPadding(px(8), px(4), px(8), px(4))
         }
-        shell.addView(navScrim, FrameLayout.LayoutParams(MATCH, MATCH))
-        navPanel = column(px(18), px(36), px(18), px(18)).apply {
-            setBackgroundColor(if (dark) Color.rgb(16, 18, 24) else Color.rgb(255, 255, 255))
-            visibility = View.GONE
-        }
-        navPanel.addView(label("Library", 13f, soft(), false).apply { setPadding(px(12), 0, 0, px(14)) })
-        navPanel.addView(navItem("Trim Playlist", Page.LIST))
-        navPanel.addView(navItem("Trim URL", Page.URL))
-        navPanel.addView(navItem("Settings", Page.SETTINGS))
-        navPanel.addView(navItem("About", Page.ABOUT))
-        shell.addView(navPanel, FrameLayout.LayoutParams(px(260), MATCH).apply { gravity = Gravity.START })
+        bottomNav.addView(navTab("Playlists", Page.LIST), LinearLayout.LayoutParams(0, px(56), 1f))
+        bottomNav.addView(navTab("Trim URL", Page.URL), LinearLayout.LayoutParams(0, px(56), 1f))
+        bottomNav.addView(navTab("Settings", Page.SETTINGS), LinearLayout.LayoutParams(0, px(56), 1f))
+        paintNav()
     }
 
-internal fun MainActivity.navItem(name: String, page: Page) = TextView(this).apply {
+internal fun MainActivity.navTab(name: String, page: Page) = TextView(this).apply {
         text = name
-        textSize = 18f
-        setTextColor(ink())
+        textSize = 13f
+        gravity = Gravity.CENTER
         tag = page
-        setPadding(px(14), px(16), px(14), px(16))
-        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = px(8) }
+        contentDescription = name
+        minHeight = px(48)
         setOnClickListener {
-            closeNav()
+            if (history.lastOrNull() == page && history.size == 1) return@setOnClickListener
             history.clear()
             history.add(page)
             motion = 0
@@ -112,37 +99,26 @@ internal fun MainActivity.navItem(name: String, page: Page) = TextView(this).app
         }
     }
 
-internal fun MainActivity.openNav() {
-        val section = when (history.last()) {
+internal fun MainActivity.paintNav() {
+        bottomNav.setBackgroundColor(cardBg())
+        val section = when (history.lastOrNull()) {
             Page.URL, Page.EDITOR, Page.SIGNIN -> Page.URL
-            Page.SETTINGS -> Page.SETTINGS
-            Page.ABOUT -> Page.ABOUT
+            Page.SETTINGS, Page.ABOUT -> Page.SETTINGS
             else -> Page.LIST
         }
-        for (i in 0 until navPanel.childCount) {
-            val child = navPanel.getChildAt(i)
-            if (child.tag is Page) child.background = rounded(if (child.tag == section) if (dark) Color.rgb(40, 48, 64) else Color.rgb(220, 228, 240) else Color.TRANSPARENT, 10)
+        for (i in 0 until bottomNav.childCount) {
+            val child = bottomNav.getChildAt(i) as? TextView ?: continue
+            val on = child.tag == section
+            child.setTextColor(if (on) BRAND else soft())
+            child.setTypeface(child.typeface, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
-        navScrim.visibility = View.VISIBLE
+    }
+
+internal fun MainActivity.placeNav() {
+        val page = history.lastOrNull()
+        val hide = page == Page.PLAYER || page == Page.QUEUE || page == Page.SIGNIN || page == Page.EDITOR || fullscreen
+        bottomNav.visibility = if (hide) View.GONE else View.VISIBLE
         paintNav()
-        navScrim.alpha = 0f
-        navScrim.animate().alpha(1f).setDuration(180).start()
-        navPanel.visibility = View.VISIBLE
-        navPanel.translationX = -px(260).toFloat()
-        navPanel.animate().translationX(0f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
-    }
-
-internal fun MainActivity.closeNav() {
-        navScrim.animate().alpha(0f).setDuration(160).withEndAction { navScrim.visibility = View.GONE }.start()
-        navPanel.animate().translationX(-px(260).toFloat()).setDuration(180).withEndAction { navPanel.visibility = View.GONE }.start()
-    }
-
-internal fun MainActivity.paintNav() {
-        navPanel.setBackgroundColor(if (dark) Color.rgb(16, 18, 24) else Color.WHITE)
-        for (i in 0 until navPanel.childCount) {
-            val child = navPanel.getChildAt(i)
-            if (child is TextView) child.setTextColor(if (child.tag is Page) ink() else soft())
-        }
     }
 
 internal fun MainActivity.applyBars() {

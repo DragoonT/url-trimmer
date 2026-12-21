@@ -70,6 +70,18 @@ internal class Glyph(context: android.content.Context) : View(context) {
     var lit = false
     var disc = false
     var markColor = Color.WHITE
+
+    fun describe() {
+        contentDescription = when (kind) {
+            "pause" -> "Pause"
+            "prev" -> "Previous"
+            "next" -> "Next"
+            "shuffle" -> "Shuffle"
+            "repeat" -> "Repeat"
+            "repeat1" -> "Repeat one"
+            else -> "Play"
+        }
+    }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
     override fun onDraw(canvas: Canvas) {

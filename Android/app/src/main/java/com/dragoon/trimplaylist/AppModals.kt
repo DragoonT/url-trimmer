@@ -41,9 +41,10 @@ internal fun MainActivity.showAppModal(
         build(close)
     }
     overlay.addView(card, FrameLayout.LayoutParams(MATCH, WRAP).apply {
-        gravity = Gravity.CENTER
-        marginStart = px(28)
-        marginEnd = px(28)
+        gravity = Gravity.BOTTOM
+        marginStart = px(12)
+        marginEnd = px(12)
+        bottomMargin = px(12)
     })
     shell.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
     appModal = overlay

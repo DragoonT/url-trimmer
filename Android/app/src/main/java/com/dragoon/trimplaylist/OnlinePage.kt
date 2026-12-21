@@ -69,10 +69,6 @@ internal fun MainActivity.onlinePage(): View {
         val scroll = ScrollView(this).apply { setBackgroundColor(pageBg()) }
         val form = column(px(16), px(16), px(16), px(24))
         form.addView(titleBar("Online"))
-        form.addView(ghost("Back to playlist") {
-            if (history.size > 1) history.removeLast()
-            show()
-        })
         form.addView(muted("This plays with internet data. The video stays online and is not saved on this phone."))
         drop(form, "Add", listOf("Single video", "Entire playlist"), onlineType) {
             onlineType = it

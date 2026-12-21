@@ -70,7 +70,7 @@ internal fun MainActivity.listPage(): View {
         root.addView(titleBar("Trim Playlist"))
         val scroll = ScrollView(this)
         val list = column(0, px(12), 0, px(80))
-        if (library.playlists.isEmpty()) list.addView(muted("No playlists yet."))
+        if (library.playlists.isEmpty()) list.addView(muted("No playlists yet. Tap New playlist to make one."))
         library.playlists.forEachIndexed { index, playlist ->
             val row = row().apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -88,7 +88,7 @@ internal fun MainActivity.listPage(): View {
             row.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
             row.addView(ghost("⋮") {
                 playlistMenu(index)
-            })
+            }.apply { contentDescription = "Playlist menu" })
             list.addView(row)
         }
         scroll.addView(list)
@@ -96,6 +96,8 @@ internal fun MainActivity.listPage(): View {
         val fab = label("+  New playlist", 16f, Color.BLACK, true).apply {
             background = rounded(Color.WHITE, 28)
             setPadding(px(18), px(12), px(18), px(12))
+            minHeight = px(48)
+            contentDescription = "New playlist"
             setOnClickListener { createPlaylist() }
         }
         val fabRow = row().apply { gravity = Gravity.END }
@@ -108,9 +110,8 @@ internal fun MainActivity.detailPage(): View {
         val playlist = library.current()
         val root = column(px(16), px(12), px(16), px(8)).apply { setBackgroundColor(pageBg()) }
         val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(ghost("←") { onBackPressed() })
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        top.addView(ghost("⋮") { playlistMenu(library.selected) })
+        top.addView(ghost("⋮") { playlistMenu(library.selected) }.apply { contentDescription = "Playlist menu" })
         root.addView(top)
         val head = row().apply { setPadding(0, px(8), 0, px(12)) }
         val coverTrack = playlist.tracks.getOrNull(library.currentTrack) ?: playlist.tracks.firstOrNull()
@@ -138,9 +139,18 @@ internal fun MainActivity.detailPage(): View {
             }
         })
         root.addView(actions)
+        val addRow = row().apply { setPadding(0, px(8), 0, 0) }
+        addRow.addView(ghost("Add files") { pickMedia() })
+        addRow.addView(ghost("Add download") { addDownload() })
+        addRow.addView(ghost("Online") {
+            onlineChoices.clear()
+            onlinePicked.clear()
+            open(Page.ONLINE)
+        })
+        root.addView(addRow)
         val scroll = ScrollView(this)
         val songs = column(0, px(12), 0, px(8))
-        if (playlist.tracks.isEmpty()) songs.addView(muted("No songs yet. Use ⋮ to add files or an online song."))
+        if (playlist.tracks.isEmpty()) songs.addView(muted("No songs yet. Add files, a download, or an online song."))
         playlist.tracks.forEachIndexed { index, track ->
             songs.addView(trackRow(index, track, songs, scroll, selectedBg()))
         }
@@ -283,12 +293,22 @@ internal fun MainActivity.deletePlaylist(index: Int) {
             toast("Keep at least one playlist")
             return
         }
-        library.playlists.removeAt(index)
-        library.selected = 0
-        library.currentTrack = -1
-        engine.stop()
-        library.save()
-        if (history.last() == Page.DETAIL) onBackPressed() else show()
+        val name = library.playlists[index].name
+        appConfirm(
+            title = "Delete this playlist?",
+            message = name,
+            confirmLabel = "Delete",
+            cancelLabel = "Cancel",
+            onConfirm = {
+                if (index !in library.playlists.indices) return@appConfirm
+                library.playlists.removeAt(index)
+                library.selected = 0
+                library.currentTrack = -1
+                engine.stop()
+                library.save()
+                if (history.last() == Page.DETAIL) handleBack() else show()
+            },
+        )
     }
 
 internal fun MainActivity.importCookie(uri: Uri?) {
@@ -340,6 +360,9 @@ internal fun MainActivity.trackRow(index: Int, track: Track, songs: LinearLayout
             textSize = 22f
             gravity = Gravity.CENTER
             setPadding(px(8), px(8), px(4), px(8))
+            minWidth = px(48)
+            minHeight = px(48)
+            contentDescription = "Remove"
             setOnClickListener {
                 val at = songs.indexOfChild(row)
                 appConfirm(
@@ -357,6 +380,9 @@ internal fun MainActivity.trackRow(index: Int, track: Track, songs: LinearLayout
             textSize = 22f
             gravity = Gravity.CENTER
             setPadding(px(12), px(8), px(4), px(8))
+            minWidth = px(48)
+            minHeight = px(48)
+            contentDescription = "Reorder"
             setOnTouchListener { _, event -> dragSong(songs, scroller, row, selected, event) }
         })
         return row

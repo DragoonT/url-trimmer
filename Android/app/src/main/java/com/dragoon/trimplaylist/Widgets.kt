@@ -19,7 +19,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -440,8 +442,10 @@ internal fun MainActivity.solid(value: String, action: () -> Unit) = TextView(th
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         textSize = 16f
-        background = rounded(BRAND, 12)
         setPadding(px(12), px(12), px(12), px(12))
+        minHeight = px(48)
+        contentDescription = value
+        background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(BRAND, 12), rounded(Color.WHITE, 12))
         layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(8) }
         setOnClickListener { action() }
     }
@@ -450,7 +454,12 @@ internal fun MainActivity.ghost(value: String, action: () -> Unit) = TextView(th
         text = value
         setTextColor(ink())
         textSize = 16f
+        gravity = Gravity.CENTER
+        minHeight = px(48)
+        minWidth = px(48)
+        contentDescription = value
         setPadding(px(10), px(8), px(10), px(8))
+        background = RippleDrawable(ColorStateList.valueOf(if (dark) 0x33FFFFFF else 0x22000000), null, rounded(Color.WHITE, 8))
         setOnClickListener { action() }
     }
 
@@ -484,6 +493,8 @@ internal fun MainActivity.pill(value: String, filled: Boolean, action: () -> Uni
             setStroke(px(1), ink())
         }
         setPadding(px(22), px(10), px(22), px(10))
+        minHeight = px(48)
+        contentDescription = value
         setOnClickListener { action() }
     }
 
@@ -496,6 +507,7 @@ internal fun MainActivity.iconButton(kind: String, disc: Boolean, lit: Boolean, 
             marginStart = px(4)
             marginEnd = px(4)
         }
+        describe()
         setOnClickListener { action() }
     }
 

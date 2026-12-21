@@ -293,6 +293,8 @@ internal fun MainActivity.settingsPage(): View {
         if (latestApk.isNotBlank()) root.addView(pill("Update", true) { downloadUpdate(latestApk) })
         root.addView(pill("Check for update", false) { checkForUpdate() })
         if (latestLine.isBlank() && !updateChecking) root.post { checkForUpdate() }
+        root.addView(spaceH(18))
+        root.addView(pill("About", false) { open(Page.ABOUT) })
         return root
     }
 

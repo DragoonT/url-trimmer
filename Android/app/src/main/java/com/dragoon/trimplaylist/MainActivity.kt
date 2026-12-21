@@ -97,8 +97,7 @@ class MainActivity : Activity() {
     internal var downloadChoiceUrl = ""
     internal var downloadBusy = false
     internal var downloadCleared = false
-    internal lateinit var navScrim: View
-    internal lateinit var navPanel: LinearLayout
+    internal lateinit var bottomNav: LinearLayout
     internal val history = ArrayDeque<Page>()
     internal var fullscreen = false
     internal var fullscreenChrome: View? = null
@@ -259,10 +258,25 @@ class MainActivity : Activity() {
         downloadStrip.addView(downloadTrack, LinearLayout.LayoutParams(MATCH, px(6)).apply { topMargin = px(6) })
         column.addView(downloadStrip)
         column.addView(miniWrap)
-        shell.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
         buildNav()
+        column.addView(bottomNav)
+        shell.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
+        shell.setOnApplyWindowInsetsListener { view, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            insets
+        }
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         setContentView(shell)
         applyBars()
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
+        }
         show()
         ticker.post(tick)
         if (notesOn) ensureNotePermission()
@@ -426,10 +440,16 @@ class MainActivity : Activity() {
         }
     }
 
+    // Android 12 and older still deliver Back here. Android 13 and later use the callback registered in onCreate.
     @Deprecated("Phone back stack")
+    // unslop-anything-ignore back-gesture
     override fun onBackPressed() {
-        if (navPanel.visibility == View.VISIBLE) {
-            closeNav()
+        handleBack()
+    }
+
+    internal fun handleBack() {
+        if (appModal != null) {
+            dismissAppModal()
             return
         }
         if (fullscreen) {
@@ -443,8 +463,14 @@ class MainActivity : Activity() {
             show()
             return
         }
-        @Suppress("DEPRECATION")
-        super.onBackPressed()
+        if (history.lastOrNull() != Page.LIST) {
+            history.clear()
+            history.add(Page.LIST)
+            motion = 0
+            show()
+            return
+        }
+        finish()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -538,6 +564,7 @@ class MainActivity : Activity() {
         }
         refreshMini()
         placeDownload()
+        placeNav()
         applyFullscreenSystem(page == Page.PLAYER && fullscreen)
     }
 

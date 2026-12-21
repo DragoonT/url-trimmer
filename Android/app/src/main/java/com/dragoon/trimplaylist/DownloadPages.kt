@@ -81,9 +81,8 @@ internal fun MainActivity.paintChoices(parent: LinearLayout, choices: List<Pair<
 
 internal fun MainActivity.urlPage(): View {
         val scroll = ScrollView(this).apply { setBackgroundColor(pageBg()) }
-        val form = column(px(16), px(16), px(16), px(24))
+        val form = column(px(16), px(16), px(16), px(8))
         form.addView(titleBar("Trim URL"))
-        form.addView(ghost("Back to playlist") { history.clear(); history.add(Page.LIST); show() })
         drop(form, "Download type", listOf("Single video", "Entire playlist"), downloadType) {
             downloadType = it
             downloadChoices.clear()
@@ -178,7 +177,10 @@ internal fun MainActivity.urlPage(): View {
             }
         }
         form.addView(spaceH(8))
-        form.addView(solid(if (picking) "Download selected" else "Start download") {
+        scroll.addView(form)
+        val root = column(0, 0, 0, px(8)).apply { setBackgroundColor(pageBg()) }
+        root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        root.addView(solid(if (picking) "Download selected" else "Start download") {
             val entered = try {
                 PhoneDownload.normalizePageUrl(url.text.toString())
             } catch (error: Exception) {
@@ -221,9 +223,15 @@ internal fun MainActivity.urlPage(): View {
                 return@solid
             }
             beginDownload(listOf(entered), trimming, trimStart, trimEnd, trimName)
+        }.apply {
+            val pad = px(16)
+            layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply {
+                topMargin = px(4)
+                marginStart = pad
+                marginEnd = pad
+            }
         })
-        scroll.addView(form)
-        return scroll
+        return root
     }
 
 internal fun MainActivity.cookiePicker(form: LinearLayout) {
