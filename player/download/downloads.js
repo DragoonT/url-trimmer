@@ -9,11 +9,13 @@ panel.innerHTML=`<form class="card download-form">
 <label class="field">Download type<select class="input" name="source_kind"><option value="video">Single video</option><option value="playlist">Entire playlist</option></select></label>
 <label class="field"><span id="downloadUrlLabel">Video URL</span><input class="input" name="url" type="text" required placeholder="https://… or x.com/i/status/…"></label>
 <label class="field" id="downloadMode">Mode<select class="input" name="mode"><option value="full">Full download</option><option value="trim">Trim</option></select></label>
-<label class="field">Format<select class="input" name="format"><option value="mp4">MP4 video</option><option value="mp3">MP3 music</option><option value="image">Image</option><option value="gif">GIF</option></select></label>
-<label class="field" id="downloadImageType" hidden>Image type<select class="input" name="image_type"><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="bmp">BMP</option></select></label>
+<label class="field">Format<select class="input" name="format"><option value="video">Video</option><option value="music">Music</option><option value="image">Image</option><option value="gif">GIF</option></select></label>
+<label class="field" id="downloadVideoType">Video type<select class="input" name="video_type"><option value="mp4">MP4</option><option value="webm">WebM</option><option value="mkv">MKV</option><option value="mov">MOV</option></select></label>
+<label class="field" id="downloadAudioType" hidden>Music type<select class="input" name="audio_type"><option value="mp3">MP3</option><option value="m4a">M4A</option><option value="ogg">OGG</option><option value="opus">Opus</option><option value="flac">FLAC</option><option value="wav">WAV</option><option value="aac">AAC</option></select></label>
+<label class="field" id="downloadImageType" hidden>Image type<select class="input" name="image_type"><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="bmp">BMP</option><option value="tiff">TIFF</option></select></label>
 <label class="field" id="downloadQuality">Video quality<select class="input" name="quality"><option value="best">Best available</option><option>1080</option><option>720</option><option>480</option><option>360</option></select></label>
 <p class="muted" id="downloadPlaylist" hidden>Playlist downloads always use Full mode and each video’s original title.</p>
-<label class="field" id="downloadAudioQuality" hidden>MP3 quality<select class="input" name="audio_quality"><option value="best">Best quality (VBR)</option><option value="320">320 kbps</option><option value="256">256 kbps</option><option value="192">192 kbps</option><option value="128">128 kbps</option><option value="96">96 kbps</option><option value="64">64 kbps</option></select></label>
+<label class="field" id="downloadAudioQuality" hidden>Music quality<select class="input" name="audio_quality"><option value="best">Best quality (VBR)</option><option value="320">320 kbps</option><option value="256">256 kbps</option><option value="192">192 kbps</option><option value="128">128 kbps</option><option value="96">96 kbps</option><option value="64">64 kbps</option></select></label>
 <div id="downloadTrim" hidden><label class="field">Filename (optional)<input class="input" name="name" placeholder="Use original title"></label><label class="field">Start<input class="input" name="start" placeholder="0:00"></label><label class="field">End<input class="input" name="end" placeholder="3:30"></label></div>
 <label class="field">Authentication<select class="input" name="auth_source"><option value="cookie">Cookie file</option><option value="extension">Extension account</option><option value="platform">Platform account</option><option value="none">No authentication</option></select></label>
 <div id="authPlatform" hidden><label class="field">Platform<select class="input" name="platform"><option value="youtube">YouTube</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="x">X / Twitter</option><option value="tiktok">TikTok</option><option value="twitch">Twitch</option></select></label><div id="accountList" class="account-list"></div><div id="extensionConnect"><a id="connectPlatform" class="btn btn-outline" target="_blank" rel="noopener noreferrer">Connect with the extension</a><p class="muted">Extension account is the browser connection. It uses Trim Playlist Account Connector and connects the same way as before.</p></div><div id="appSignInBox" hidden><button type="button" id="appSignIn" class="btn btn-outline">Sign in</button><p id="appSignInStatus" class="muted">Platform account signs in inside the Trim Playlist window, like the phone. It does not open a browser tab and it does not use the extension.</p></div></div>
@@ -110,8 +112,8 @@ function selectView(view){
 switchButton.onclick=()=>{menu.hidden=!menu.hidden;switchButton.setAttribute('aria-expanded',String(!menu.hidden));};
 menu.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>selectView(button.dataset.view));
 
-const APP_VERSION = '0.1.30';
-const APP_BUILT = 1797706147328;
+const APP_VERSION = '0.2.0';
+const APP_BUILT = 1797819884737;
 
 function newerVersion(remote, local) {
   const a = String(remote).split('.').map(Number);
@@ -164,7 +166,7 @@ function checkForUpdate() {
       const remote = String(info.version || '');
       latest.textContent = remote ? 'Latest version '+remote : 'Latest version unavailable';
       if (updateReady(info)) {
-        const href = downloadUrl(info) || info.notes || 'https://github.com/DragoonT/url-trimmer/releases/tag/v0.1.30';
+        const href = downloadUrl(info) || info.notes || 'https://github.com/DragoonT/url-trimmer/releases/tag/v0.2.0';
         apply.hidden=false;
         apply.onclick=()=>{ window.location.href=href; };
         const same=remote===APP_VERSION;
@@ -208,8 +210,9 @@ function updateDownloadType(){
 }
 form.elements.source_kind.onchange=updateDownloadType;
 form.elements.mode.onchange=updateDownloadType;
-function updateFormat(){const format=form.elements.format.value;const audio=format==='mp3';const quality=panel.querySelector('#downloadQuality');quality.hidden=audio;panel.querySelector('#downloadAudioQuality').hidden=!audio;panel.querySelector('#downloadImageType').hidden=format!=='image';const choices=format==='image'?[['best','Best'],['1920','1920'],['1280','1280'],['720','720'],['480','480']]:format==='gif'?[['best','Best'],['720','720'],['480','480'],['360','360'],['240','240']]:[['best','Best available'],['1080','1080'],['720','720'],['480','480'],['360','360']];quality.childNodes[0].textContent=format==='image'?'Image quality':format==='gif'?'GIF quality':'Video quality';if(!choices.some(([value])=>value===form.elements.quality.value))form.elements.quality.value='best';selects.quality.fill(choices);}
+function updateFormat(){const format=form.elements.format.value;const audio=format==='music'||format==='mp3';const video=format==='video'||format==='mp4';const quality=panel.querySelector('#downloadQuality');quality.hidden=audio;panel.querySelector('#downloadVideoType').hidden=!video;panel.querySelector('#downloadAudioType').hidden=!audio;const lossy=audio&&!['flac','wav'].includes(form.elements.audio_type.value);panel.querySelector('#downloadAudioQuality').hidden=!lossy;panel.querySelector('#downloadImageType').hidden=format!=='image';const choices=format==='image'?[['best','Best'],['1920','1920'],['1280','1280'],['720','720'],['480','480']]:format==='gif'?[['best','Best'],['720','720'],['480','480'],['360','360'],['240','240']]:[['best','Best available'],['1080','1080'],['720','720'],['480','480'],['360','360']];quality.childNodes[0].textContent=format==='image'?'Image quality':format==='gif'?'GIF quality':'Video quality';if(!choices.some(([value])=>value===form.elements.quality.value))form.elements.quality.value='best';selects.quality.fill(choices);}
 form.elements.format.onchange=updateFormat;
+form.elements.audio_type.onchange=updateFormat;
 updateDownloadType();
 updateFormat();
 const picker=panel.querySelector('#playlistPicker');
@@ -308,6 +311,8 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
    saved=(await response.json()).trimUrlForm;
   }
   if(saved&&!draftTouched){
+   if(saved.format==='mp4')saved.format='video';
+   if(saved.format==='mp3')saved.format='music';
    for(const [name,value] of Object.entries(saved)){
     const input=form.elements.namedItem(name);
     if(!input||typeof value!=='string')continue;

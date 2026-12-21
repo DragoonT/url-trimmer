@@ -23,18 +23,26 @@
     [form addArrangedSubview:[self lab:@"Mode" size:13 color:TPMuted() bold:NO]];
     [form addArrangedSubview:[self menuField:(self.downloadMode ? @"Trim" : @"Full download") action:@selector(pickMode)]];
     [form addArrangedSubview:[self lab:@"Format" size:13 color:TPMuted() bold:NO]];
-    NSArray *formats = @[@"MP4 video", @"MP3 music", @"Image", @"GIF"];
+    NSArray *formats = @[@"Video", @"Music", @"Image", @"GIF"];
     [form addArrangedSubview:[self menuField:formats[(NSUInteger)MIN(MAX(self.downloadFormat, 0), 3)] action:@selector(pickFormat)]];
-    if (self.downloadFormat == 1) { [form addArrangedSubview:[self lab:@"MP3 quality" size:13 color:TPMuted() bold:NO]]; [form addArrangedSubview:[self menuField:[self audioQualities][(NSUInteger)MIN(self.downloadAudio, 6)] action:@selector(pickAudioQuality)]]; }
-    else if (self.downloadFormat == 2) {
+    if (self.downloadFormat == 1) {
+        [form addArrangedSubview:[self lab:@"Music type" size:13 color:TPMuted() bold:NO]];
+        [form addArrangedSubview:[self menuField:[self audioTypes][(NSUInteger)MIN(self.downloadAudioType, 1)] action:@selector(pickAudioType)]];
+        if (self.downloadAudioType == 0) { [form addArrangedSubview:[self lab:@"Music quality" size:13 color:TPMuted() bold:NO]]; [form addArrangedSubview:[self menuField:[self audioQualities][(NSUInteger)MIN(self.downloadAudio, 6)] action:@selector(pickAudioQuality)]]; }
+    } else if (self.downloadFormat == 2) {
         [form addArrangedSubview:[self lab:@"Image type" size:13 color:TPMuted() bold:NO]];
-        [form addArrangedSubview:[self menuField:[self imageTypes][(NSUInteger)MIN(self.downloadImageType, 3)] action:@selector(pickImageType)]];
+        [form addArrangedSubview:[self menuField:[self imageTypes][(NSUInteger)MIN(self.downloadImageType, 4)] action:@selector(pickImageType)]];
         [form addArrangedSubview:[self lab:@"Image quality" size:13 color:TPMuted() bold:NO]];
         [form addArrangedSubview:[self menuField:[self imageQualities][(NSUInteger)MIN(self.downloadPictureQuality, 4)] action:@selector(pickPictureQuality)]];
     } else if (self.downloadFormat == 3) {
         [form addArrangedSubview:[self lab:@"GIF quality" size:13 color:TPMuted() bold:NO]];
         [form addArrangedSubview:[self menuField:[self gifQualities][(NSUInteger)MIN(self.downloadPictureQuality, 4)] action:@selector(pickPictureQuality)]];
-    } else { [form addArrangedSubview:[self lab:@"Video quality" size:13 color:TPMuted() bold:NO]]; [form addArrangedSubview:[self menuField:[self videoQualities][(NSUInteger)MIN(self.downloadQuality, 4)] action:@selector(pickVideoQuality)]]; }
+    } else {
+        [form addArrangedSubview:[self lab:@"Video type" size:13 color:TPMuted() bold:NO]];
+        [form addArrangedSubview:[self menuField:[self videoTypes][(NSUInteger)MIN(self.downloadVideoType, 1)] action:@selector(pickVideoType)]];
+        [form addArrangedSubview:[self lab:@"Video quality" size:13 color:TPMuted() bold:NO]];
+        [form addArrangedSubview:[self menuField:[self videoQualities][(NSUInteger)MIN(self.downloadQuality, 4)] action:@selector(pickVideoQuality)]];
+    }
     if (!self.downloadType && self.downloadMode) {
         [form addArrangedSubview:[self lab:@"Filename (optional)" size:13 color:TPMuted() bold:NO]];
         UITextField *name = [self input:@"Use original title"]; name.tag = 73; name.text = self.draftName; [name addTarget:self action:@selector(draftChanged:) forControlEvents:UIControlEventEditingChanged]; [form addArrangedSubview:name];
@@ -91,7 +99,11 @@
 
 - (void)pickMode { [self choose:@"Mode" options:@[@"Full download", @"Trim"] done:^(NSInteger index, __unused NSString *text) { self.downloadMode = index; if (index == 1 && self.downloadPicked.count > 1) { NSNumber *keep = [self.downloadPicked.allObjects sortedArrayUsingSelector:@selector(compare:)].firstObject; [self.downloadPicked removeAllObjects]; if (keep) [self.downloadPicked addObject:keep]; } [self saveTrim]; [self show]; }]; }
 
-- (void)pickFormat { [self choose:@"Format" options:@[@"MP4 video", @"MP3 music", @"Image", @"GIF"] done:^(NSInteger index, __unused NSString *text) { self.downloadFormat = index; [self saveTrim]; [self show]; }]; }
+- (void)pickFormat { [self choose:@"Format" options:@[@"Video", @"Music", @"Image", @"GIF"] done:^(NSInteger index, __unused NSString *text) { self.downloadFormat = index; [self saveTrim]; [self show]; }]; }
+
+- (void)pickVideoType { [self choose:@"Video type" options:[self videoTypes] done:^(NSInteger index, __unused NSString *text) { self.downloadVideoType = index; [self saveTrim]; [self show]; }]; }
+
+- (void)pickAudioType { [self choose:@"Music type" options:[self audioTypes] done:^(NSInteger index, __unused NSString *text) { self.downloadAudioType = index; [self saveTrim]; [self show]; }]; }
 
 - (void)pickImageType { [self choose:@"Image type" options:[self imageTypes] done:^(NSInteger index, __unused NSString *text) { self.downloadImageType = index; [self saveTrim]; [self show]; }]; }
 
@@ -99,7 +111,7 @@
 
 - (void)pickVideoQuality { [self choose:@"Video quality" options:[self videoQualities] done:^(NSInteger index, __unused NSString *text) { self.downloadQuality = index; [self saveTrim]; [self show]; }]; }
 
-- (void)pickAudioQuality { [self choose:@"MP3 quality" options:[self audioQualities] done:^(NSInteger index, __unused NSString *text) { self.downloadAudio = index; [self saveTrim]; [self show]; }]; }
+- (void)pickAudioQuality { [self choose:@"Music quality" options:[self audioQualities] done:^(NSInteger index, __unused NSString *text) { self.downloadAudio = index; [self saveTrim]; [self show]; }]; }
 
 - (void)pickAuth { [self choose:@"Authentication" options:@[@"Cookie file", @"Platform account", @"No authentication"] done:^(NSInteger index, __unused NSString *text) { self.downloadAuth = index; [self saveTrim]; [self show]; }]; }
 
@@ -215,6 +227,8 @@
     NSInteger imageType = self.downloadImageType;
     NSInteger pictureQuality = self.downloadPictureQuality;
     NSInteger pictureFormat = self.downloadFormat;
+    NSInteger videoType = self.downloadVideoType;
+    NSInteger audioType = self.downloadAudioType;
     [self reportDownload:@"Starting · 0%" fraction:0];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @try {
@@ -227,6 +241,7 @@
                 NSString *place = items.count > 1 ? [NSString stringWithFormat:@"%lu/%lu · ", (unsigned long)(index + 1), (unsigned long)items.count] : @"";
                 NSString *saved = [self saveItem:item cookie:nil place:place trim:(trim && !picture) start:start end:end name:name];
                 if (picture && saved.length) [self exportPicture:saved item:item format:pictureFormat imageType:imageType quality:pictureQuality trim:trim start:start end:end];
+                else if (saved.length) [self exportMedia:saved audio:audio videoType:videoType audioType:audioType];
             }];
             NSString *word = items.count == 1 ? @"file" : @"files";
             [self reportDownload:[NSString stringWithFormat:@"Saved %lu %@ · 100%%", (unsigned long)items.count, word] fraction:1];
@@ -251,7 +266,11 @@
 
 - (NSArray *)videoQualities { return @[@"Best available", @"1080", @"720", @"480", @"360"]; }
 
-- (NSArray *)imageTypes { return @[@"JPG", @"PNG", @"WebP", @"BMP"]; }
+- (NSArray *)videoTypes { return @[@"MP4", @"MOV"]; }
+
+- (NSArray *)audioTypes { return @[@"M4A", @"WAV"]; }
+
+- (NSArray *)imageTypes { return @[@"JPG", @"PNG", @"WebP", @"BMP", @"TIFF"]; }
 
 - (NSArray *)imageQualities { return @[@"Best", @"1920", @"1280", @"720", @"480"]; }
 
@@ -267,6 +286,8 @@
     self.downloadQuality = [prefs integerForKey:@"trim-quality"];
     self.downloadAudio = [prefs integerForKey:@"trim-audio"];
     self.downloadImageType = [prefs integerForKey:@"trim-image-type"];
+    self.downloadVideoType = [prefs integerForKey:@"trim-video-type"];
+    self.downloadAudioType = [prefs integerForKey:@"trim-audio-type"];
     self.downloadPictureQuality = [prefs integerForKey:@"trim-picture-quality"];
     self.downloadAuth = [prefs objectForKey:@"trim-auth"] ? [prefs integerForKey:@"trim-auth"] : 2;
     self.downloadPlatform = [prefs integerForKey:@"trim-platform"];
@@ -286,6 +307,8 @@
     [prefs setInteger:self.downloadQuality forKey:@"trim-quality"];
     [prefs setInteger:self.downloadAudio forKey:@"trim-audio"];
     [prefs setInteger:self.downloadImageType forKey:@"trim-image-type"];
+    [prefs setInteger:self.downloadVideoType forKey:@"trim-video-type"];
+    [prefs setInteger:self.downloadAudioType forKey:@"trim-audio-type"];
     [prefs setInteger:self.downloadPictureQuality forKey:@"trim-picture-quality"];
     [prefs setInteger:self.downloadAuth forKey:@"trim-auth"];
     [prefs setInteger:self.downloadPlatform forKey:@"trim-platform"];
@@ -647,7 +670,7 @@
 
 - (CGImageRef)pictureFrame:(NSString *)path at:(double)seconds maxSide:(CGFloat)maxSide {
     NSString *ext = path.pathExtension.lowercaseString;
-    if ([@[@"jpg", @"jpeg", @"png", @"webp", @"bmp", @"gif"] containsObject:ext]) {
+    if ([@[@"jpg", @"jpeg", @"png", @"webp", @"bmp", @"tiff", @"gif"] containsObject:ext]) {
         UIImage *image = [UIImage imageWithContentsOfFile:path];
         if (!image.CGImage) @throw [NSException exceptionWithName:@"image" reason:@"Could not read that image" userInfo:nil];
         CGFloat longest = MAX(image.size.width, image.size.height);
@@ -673,7 +696,7 @@
 }
 
 - (void)writeImage:(CGImageRef)image to:(NSString *)path type:(NSString *)type quality:(CGFloat)quality {
-    NSDictionary *types = @{@"jpg": @"public.jpeg", @"png": @"public.png", @"webp": @"public.webp", @"bmp": @"com.microsoft.bmp", @"gif": @"com.compuserve.gif"};
+    NSDictionary *types = @{@"jpg": @"public.jpeg", @"png": @"public.png", @"webp": @"public.webp", @"bmp": @"com.microsoft.bmp", @"tiff": @"public.tiff", @"gif": @"com.compuserve.gif"};
     NSString *uti = types[type] ?: @"public.jpeg";
     CGImageDestinationRef dest = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], (__bridge CFStringRef)uti, 1, NULL);
     if (!dest) @throw [NSException exceptionWithName:@"image" reason:[NSString stringWithFormat:@"This iPhone cannot save %@", type.uppercaseString] userInfo:nil];
@@ -685,11 +708,11 @@
 }
 
 - (void)exportPicture:(NSString *)path item:(NSDictionary *)item format:(NSInteger)format imageType:(NSInteger)imageType quality:(NSInteger)quality trim:(BOOL)trim start:(double)start end:(double)end {
-    NSArray *types = @[@"jpg", @"png", @"webp", @"bmp"];
+    NSArray *types = @[@"jpg", @"png", @"webp", @"bmp", @"tiff"];
     NSArray *sides = @[@"0", @"1920", @"1280", @"720", @"480"];
     NSArray *widths = @[@"720", @"720", @"480", @"360", @"240"];
     BOOL gif = format == 3;
-    NSString *ext = gif ? @"gif" : types[(NSUInteger)MIN(MAX(imageType, 0), 3)];
+    NSString *ext = gif ? @"gif" : types[(NSUInteger)MIN(MAX(imageType, 0), 4)];
     CGFloat maxSide = gif ? [widths[(NSUInteger)MIN(MAX(quality, 0), 4)] doubleValue] : [sides[(NSUInteger)MIN(MAX(quality, 0), 4)] doubleValue];
     NSString *folder = path.stringByDeletingLastPathComponent;
     NSString *base = path.lastPathComponent.stringByDeletingPathExtension;
@@ -732,6 +755,33 @@
     }
     [NSFileManager.defaultManager removeItemAtPath:path error:nil];
     [self reportDownload:[NSString stringWithFormat:@"Saved %@ · 100%%", outPath.lastPathComponent] fraction:1];
+}
+
+- (void)exportMedia:(NSString *)path audio:(BOOL)audio videoType:(NSInteger)videoType audioType:(NSInteger)audioType {
+    NSString *want = audio ? (audioType == 1 ? @"wav" : @"m4a") : (videoType == 1 ? @"mov" : @"mp4");
+    if ([path.pathExtension.lowercaseString isEqualToString:want]) return;
+    NSString *folder = path.stringByDeletingLastPathComponent;
+    NSString *base = path.lastPathComponent.stringByDeletingPathExtension;
+    NSString *outPath = [folder stringByAppendingPathComponent:[base stringByAppendingPathExtension:want]];
+    NSInteger number = 2;
+    while ([NSFileManager.defaultManager fileExistsAtPath:outPath]) {
+        outPath = [folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %ld.%@", base, (long)number, want]];
+        number += 1;
+    }
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:nil];
+    NSString *preset = audio ? (audioType == 1 ? AVAssetExportPresetPassthrough : AVAssetExportPresetAppleM4A) : AVAssetExportPresetHighestQuality;
+    AVAssetExportSession *export = [[AVAssetExportSession alloc] initWithAsset:asset presetName:preset];
+    if (!export) @throw [NSException exceptionWithName:@"download" reason:[NSString stringWithFormat:@"This iPhone cannot save %@", want.uppercaseString] userInfo:nil];
+    export.outputURL = [NSURL fileURLWithPath:outPath];
+    export.outputFileType = audio ? (audioType == 1 ? AVFileTypeWAVE : AVFileTypeAppleM4A) : (videoType == 1 ? AVFileTypeQuickTimeMovie : AVFileTypeMPEG4);
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    [export exportAsynchronouslyWithCompletionHandler:^{ dispatch_semaphore_signal(done); }];
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 180 * NSEC_PER_SEC));
+    if (export.status != AVAssetExportSessionStatusCompleted) {
+        [NSFileManager.defaultManager removeItemAtPath:outPath error:nil];
+        @throw [NSException exceptionWithName:@"download" reason:(export.error.localizedDescription ?: @"Could not save that file type") userInfo:nil];
+    }
+    [NSFileManager.defaultManager removeItemAtPath:path error:nil];
 }
 
 - (NSString *)saveParts:(NSDictionary *)item cookie:(NSString *)cookie place:(NSString *)place {

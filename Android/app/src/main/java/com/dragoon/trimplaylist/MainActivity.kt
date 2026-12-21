@@ -129,6 +129,8 @@ class MainActivity : Activity() {
     internal var downloadQuality = 0
     internal var downloadAudio = 0
     internal var downloadImageType = 0
+    internal var downloadVideoType = 0
+    internal var downloadAudioType = 0
     internal var downloadPictureQuality = 0
     internal var downloadAuth = 2
     internal var downloadPlatform = 0
@@ -196,6 +198,8 @@ class MainActivity : Activity() {
         downloadQuality = prefs.getInt("trim-quality", 0)
         downloadAudio = prefs.getInt("trim-audio", 0)
         downloadImageType = prefs.getInt("trim-image-type", 0)
+        downloadVideoType = prefs.getInt("trim-video-type", 0)
+        downloadAudioType = prefs.getInt("trim-audio-type", 0)
         downloadPictureQuality = prefs.getInt("trim-picture-quality", 0)
         downloadAuth = prefs.getInt("trim-auth", 2)
         downloadPlatform = prefs.getInt("trim-platform", 0)

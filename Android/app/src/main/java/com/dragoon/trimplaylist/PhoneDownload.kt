@@ -581,11 +581,11 @@ object PhoneDownload {
         if (code >= 400) error("The link returned $code")
         val path = pageUrl.substringBefore('?').substringAfterLast('/')
         val ext = path.substringAfterLast('.', "").lowercase()
-        val mediaExt = ext in setOf("mp4", "m4v", "mov", "mkv", "webm", "m4a", "mp3", "aac", "opus", "wav", "flac", "ogg", "jpg", "jpeg", "png", "webp", "bmp", "gif")
+        val mediaExt = ext in setOf("mp4", "m4v", "mov", "mkv", "webm", "m4a", "mp3", "aac", "opus", "wav", "flac", "ogg", "jpg", "jpeg", "png", "webp", "bmp", "tiff", "gif")
         val mediaType = type.startsWith("video/") || type.startsWith("audio/") || type.startsWith("image/") || type.contains("mpegurl")
         // A site page is often HTML, or a block page with no media type. yt-dlp reads the page.
         if (!mediaType && !mediaExt) error("That page is not a media file this phone can save")
-        val video = type.startsWith("video") || type.startsWith("image") || ext in setOf("mp4", "m4v", "mov", "mkv", "webm", "jpg", "jpeg", "png", "webp", "bmp", "gif")
+        val video = type.startsWith("video") || type.startsWith("image") || ext in setOf("mp4", "m4v", "mov", "mkv", "webm", "jpg", "jpeg", "png", "webp", "bmp", "tiff", "gif")
         val savedExt = if (ext.length in 2..4) ext else if (video) "mp4" else "m4a"
         return Item(path.ifBlank { "Download" }, pageUrl, savedExt, video)
     }
@@ -902,6 +902,42 @@ object PhoneDownload {
         if (!dest.renameTo(named)) dest.copyTo(named, overwrite = true).also { dest.delete() }
         source.delete()
         return named
+    }
+
+    fun exportMedia(context: Context, source: File, savedExt: String, audioQuality: String): File {
+        val ffmpeg = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        if (!ffmpeg.exists()) error("This phone cannot convert that download")
+        val target = unique(source.parentFile ?: source, source.nameWithoutExtension, savedExt)
+        val cmd = mutableListOf(ffmpeg.absolutePath, "-y", "-hide_banner", "-loglevel", "error", "-i", source.absolutePath)
+        if (savedExt in setOf("mp3", "m4a", "ogg", "opus", "flac", "wav", "aac")) {
+            cmd += "-vn"
+            cmd += when (savedExt) {
+                "mp3" -> listOf("-c:a", "libmp3lame")
+                "m4a", "aac" -> listOf("-c:a", "aac")
+                "ogg" -> listOf("-c:a", "libvorbis")
+                "opus" -> listOf("-c:a", "libopus")
+                "flac" -> listOf("-c:a", "flac")
+                else -> listOf("-c:a", "pcm_s16le")
+            }
+            if (savedExt in setOf("mp3", "m4a", "ogg", "opus", "aac")) {
+                if (savedExt == "mp3" && audioQuality == "best") cmd += listOf("-q:a", "0")
+                else cmd += listOf("-b:a", (if (audioQuality == "best") "192" else audioQuality) + "k")
+            }
+        } else if (savedExt == "webm") {
+            cmd += listOf("-c:v", "libvpx", "-b:v", "1M", "-c:a", "libopus")
+        } else {
+            cmd += listOf("-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac")
+            if (savedExt == "mp4" || savedExt == "mov") cmd += listOf("-movflags", "+faststart")
+        }
+        cmd += target.absolutePath
+        val process = ProcessBuilder(cmd).redirectErrorStream(true).start()
+        val log = process.inputStream.bufferedReader().readText()
+        if (process.waitFor() != 0 || !target.exists() || target.length() < 32L) {
+            target.delete()
+            error(log.lineSequence().lastOrNull { it.isNotBlank() } ?: "Could not save that file")
+        }
+        source.delete()
+        return target
     }
 
     fun exportPicture(

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pc.downloads.download_jobs import picture_export_args, ready_cookie_file, start_download, trim_save_dir
+from pc.downloads.download_jobs import IMAGE_TYPES, media_export_args, picture_export_args, ready_cookie_file, start_download, trim_save_dir
 
 
 class PictureDownloadTests(unittest.TestCase):
@@ -32,15 +32,24 @@ class PictureDownloadTests(unittest.TestCase):
             self.assertIn(".www.facebook.com\tTRUE\t/\tFALSE\t0\tdatr\tvalue", text)
             self.assertEqual(source.read_text(encoding="utf-8").splitlines()[1], "www.facebook.com\tTRUE\t/\tFALSE\t0\tdatr\tvalue")
 
+    def test_tiff_is_an_image_type(self):
+        self.assertIn("tiff", IMAGE_TYPES)
+
     def test_unknown_image_type_is_rejected(self):
         with self.assertRaises(ValueError):
             start_download({
                 "url": "https://example.com/video",
                 "format": "image",
-                "image_type": "tiff",
+                "image_type": "tga",
                 "quality": "best",
                 "auth_source": "none",
             })
+
+    def test_music_and_video_types_save_in_their_folders(self):
+        self.assertEqual(trim_save_dir("ogg").name, "music")
+        self.assertEqual(trim_save_dir("webm").name, "video")
+        self.assertIn("libvorbis", media_export_args("ogg", "192"))
+        self.assertIn("libvpx-vp9", media_export_args("webm", "best"))
 
 
 if __name__ == "__main__":

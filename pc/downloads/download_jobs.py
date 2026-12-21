@@ -42,8 +42,13 @@ def user_downloads() -> Path:
             pass
     return Path.home() / "Downloads"
 
+AUDIO_TYPES = ("mp3", "m4a", "ogg", "opus", "flac", "wav", "aac")
+VIDEO_TYPES = ("mp4", "webm", "mkv", "mov")
+IMAGE_TYPES = ("jpg", "png", "webp", "bmp", "tiff")
+
+
 def trim_save_dir(fmt: str) -> Path:
-    kind = "music" if fmt == "mp3" else "image" if fmt in ("image", "gif") else "video"
+    kind = "music" if fmt in AUDIO_TYPES or fmt == "music" else "image" if fmt in ("image", "gif") else "video"
     folder = user_downloads() / "TrimPlaylist" / kind
     folder.mkdir(parents=True, exist_ok=True)
     return folder
@@ -264,25 +269,36 @@ def preview_download(data):
 def start_download(data):
     url = page_url(data.get('url', ''))
     mode = data.get('mode', 'full')
-    fmt = data.get('format', 'mp4')
+    fmt = data.get('format', 'video')
     quality = str(data.get('quality', 'best'))
     image_type = str(data.get('image_type', 'jpg')).lower()
     if image_type == 'jpeg':
         image_type = 'jpg'
-    if mode not in ('full', 'trim') or fmt not in ('mp3', 'mp4', 'image', 'gif'):
+    video_type = str(data.get('video_type', 'mp4')).lower()
+    audio_type = str(data.get('audio_type', 'mp3')).lower()
+    if fmt == 'mp4':
+        fmt = 'video'
+    elif fmt == 'mp3':
+        fmt = 'music'
+        audio_type = 'mp3'
+    if mode not in ('full', 'trim') or fmt not in ('video', 'music', 'image', 'gif'):
         raise ValueError('Invalid mode or format')
+    if fmt == 'video' and video_type not in VIDEO_TYPES:
+        raise ValueError('Choose mp4, webm, mkv, or mov')
+    if fmt == 'music' and audio_type not in AUDIO_TYPES:
+        raise ValueError('Choose mp3, m4a, ogg, opus, flac, wav, or aac')
     allowed_quality = {
         'image': ('best', '1920', '1280', '720', '480'),
         'gif': ('best', '720', '480', '360', '240'),
     }.get(fmt, ('best', '1080', '720', '480', '360'))
-    if quality not in allowed_quality:
+    if fmt != 'music' and quality not in allowed_quality:
         raise ValueError('Invalid quality')
-    if fmt == 'image' and image_type not in ('jpg', 'png', 'webp', 'bmp'):
-        raise ValueError('Choose jpg, png, webp, or bmp')
-    saved_ext = image_type if fmt == 'image' else fmt
+    if fmt == 'image' and image_type not in IMAGE_TYPES:
+        raise ValueError('Choose jpg, png, webp, bmp, or tiff')
+    saved_ext = image_type if fmt == 'image' else audio_type if fmt == 'music' else video_type if fmt == 'video' else fmt
     audio_quality = str(data.get('audio_quality', 'best'))
-    if fmt == 'mp3' and audio_quality not in ('best', '320', '256', '192', '128', '96', '64'):
-        raise ValueError('Invalid MP3 quality')
+    if fmt == 'music' and audio_type in ('mp3', 'm4a', 'ogg', 'opus', 'aac') and audio_quality not in ('best', '320', '256', '192', '128', '96', '64'):
+        raise ValueError('Invalid music quality')
     import math
     volume = float(data.get('volume', 1))
     if not math.isfinite(volume) or not 0 <= volume <= 10:
@@ -343,10 +359,10 @@ def start_download(data):
                     options['playlist_items'] = ','.join(map(str, selection))
                 elif not data.get('playlist'):
                     options['playlist_items'] = '1'
-                cap = '' if quality == 'best' or fmt in ('image', 'gif') else '[height<=' + quality + ']'
+                cap = '' if quality == 'best' or fmt in ('image', 'gif', 'music') else '[height<=' + quality + ']'
                 # A site that does not report a height still has to match, or the
                 # download stops even though the page has a video.
-                if fmt == 'mp3':
+                if fmt == 'music':
                     options['format'] = 'bestaudio/best'
                 elif fmt in ('image', 'gif'):
                     options['format'] = 'bestvideo+bestaudio/best/best'
@@ -377,11 +393,7 @@ def start_download(data):
                         else:
                             if volume != 1:
                                 cmd += ['-af', f'volume={volume},alimiter=limit=0.95:level=false']
-                            if fmt == 'mp3':
-                                cmd += ['-vn', '-c:a', 'libmp3lame']
-                                cmd += ['-q:a', '0'] if audio_quality == 'best' else ['-b:a', audio_quality + 'k']
-                            else:
-                                cmd += ['-c:v', 'libx264', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart']
+                            cmd += media_export_args(saved_ext, audio_quality)
                         duration = end - start if end is not None else info.get('duration')
                         if not duration:
                             probe = run_hidden([ffmpeg, '-hide_banner', '-i', source], capture_output=True, text=True, encoding='utf-8', errors='replace')
@@ -431,7 +443,7 @@ def start_download(data):
                                 'id': 'x-status',
                                 'duration': media['duration'],
                             })
-            saved_kind = 'music' if fmt == 'mp3' else 'image' if fmt in ('image', 'gif') else 'video'
+            saved_kind = 'music' if fmt == 'music' else 'image' if fmt in ('image', 'gif') else 'video'
             update(status='complete', percent=100, message='Saved to Download/TrimPlaylist/' + saved_kind + '/')
         except Exception as exc:
             update(status='error', message=str(exc))
@@ -446,6 +458,33 @@ def get_job(job_id):
         if 'paths' in result:
             result['paths'] = list(result['paths'])
         return result
+
+
+def media_export_args(saved_ext, audio_quality):
+    """ffmpeg arguments for the chosen video or music file type."""
+    if saved_ext in AUDIO_TYPES:
+        args = ['-vn']
+        if saved_ext == 'mp3':
+            args += ['-c:a', 'libmp3lame']
+        elif saved_ext in ('m4a', 'aac'):
+            args += ['-c:a', 'aac']
+        elif saved_ext == 'ogg':
+            args += ['-c:a', 'libvorbis']
+        elif saved_ext == 'opus':
+            args += ['-c:a', 'libopus']
+        elif saved_ext == 'flac':
+            args += ['-c:a', 'flac']
+        else:
+            args += ['-c:a', 'pcm_s16le']
+        if saved_ext in ('mp3', 'm4a', 'ogg', 'opus', 'aac'):
+            args += ['-q:a', '0'] if audio_quality == 'best' and saved_ext == 'mp3' else ['-b:a', ('192' if audio_quality == 'best' else audio_quality) + 'k']
+        return args
+    if saved_ext == 'webm':
+        return ['-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-c:a', 'libopus']
+    args = ['-c:v', 'libx264', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac']
+    if saved_ext in ('mp4', 'mov'):
+        args += ['-movflags', '+faststart']
+    return args
 
 
 def picture_export_args(fmt, image_type, quality):

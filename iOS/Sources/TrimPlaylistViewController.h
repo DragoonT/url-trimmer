@@ -30,6 +30,8 @@ static inline NSString *TPTime(double seconds) {
 @property(nonatomic, assign) NSInteger downloadQuality;
 @property(nonatomic, assign) NSInteger downloadAudio;
 @property(nonatomic, assign) NSInteger downloadImageType;
+@property(nonatomic, assign) NSInteger downloadVideoType;
+@property(nonatomic, assign) NSInteger downloadAudioType;
 @property(nonatomic, assign) NSInteger downloadPictureQuality;
 @property(nonatomic, assign) BOOL downloadBusy;
 @property(nonatomic, assign) BOOL streamBusy;

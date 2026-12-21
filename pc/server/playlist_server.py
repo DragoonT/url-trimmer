@@ -39,7 +39,7 @@ SCRIPT_DIR = app_dir()
 PLAYER_DIR = resource_dir() / "player"
 PLAYLISTS_DIR = SCRIPT_DIR / "playlists"
 SESSION_FILE = SCRIPT_DIR / "player-session.json"
-MEDIA_EXTENSIONS = {".mp3", ".mp4", ".m4a", ".webm", ".ogg", ".wav", ".flac", ".mkv"}
+MEDIA_EXTENSIONS = {".mp3", ".mp4", ".m4a", ".webm", ".ogg", ".wav", ".flac", ".mkv", ".mov", ".opus", ".aac", ".m4v"}
 COOKIE_TEXT_LIMIT = 2_000_000
 _COOKIE_RESERVED = {
     "con", "prn", "aux", "nul", "readme",
@@ -124,7 +124,7 @@ def slugify(name: str) -> str:
 
 
 def media_kind(path: Path) -> str:
-    return "video" if path.suffix.lower() in {".mp4", ".webm", ".mkv"} else "audio"
+    return "video" if path.suffix.lower() in {".mp4", ".webm", ".mkv", ".mov", ".m4v"} else "audio"
 
 
 def find_ffmpeg() -> str | None:
@@ -239,7 +239,7 @@ def resolve_media_path(source: Path, quality: str) -> Path:
     if not quality.isdigit():
         return source
     height = int(quality)
-    if source.suffix.lower() not in {".mp4", ".webm", ".mkv"}:
+    if source.suffix.lower() not in {".mp4", ".webm", ".mkv", ".mov", ".m4v"}:
         return source
     source_height = probe_video_height(source)
     if source_height is None or height >= source_height:

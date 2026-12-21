@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${APP_VERSION:-0.1.30}"
-BUILD="${APP_BUILD:-4}"
+VERSION="${APP_VERSION:-0.2.0}"
+BUILD="${APP_BUILD:-5}"
 MIN_IOS="16.5"
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
 OUT="$ROOT/iOS/dist"
