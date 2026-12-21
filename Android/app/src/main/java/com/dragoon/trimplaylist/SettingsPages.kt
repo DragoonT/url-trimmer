@@ -267,11 +267,8 @@ internal fun MainActivity.settingsPage(): View {
         root.addView(titleBar("Settings"))
         root.addView(spaceH(18))
         root.addView(label("Theme", 14f, soft(), false))
-        val themes = row().apply { setPadding(0, px(8), 0, 0) }
-        themes.addView(pill("Dark", dark) { chooseTheme(true) })
-        themes.addView(space(8))
-        themes.addView(pill("Light", !dark) { chooseTheme(false) })
-        root.addView(themes)
+        root.addView(spaceH(8))
+        root.addView(segmented(listOf("Dark", "Light"), if (dark) 0 else 1) { chooseTheme(it == 0) })
         root.addView(spaceH(18))
         root.addView(label("Notification", 14f, soft(), false))
         root.addView(muted("Show the playing song on the shade and the lock screen."))

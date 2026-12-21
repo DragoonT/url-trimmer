@@ -75,21 +75,26 @@ internal fun MainActivity.titleBar(title: String): View {
 internal fun MainActivity.buildNav() {
         bottomNav = row().apply {
             gravity = Gravity.CENTER
-            setPadding(px(8), px(4), px(8), px(4))
+            setPadding(px(4), px(4), px(4), px(6))
         }
-        bottomNav.addView(navTab("Playlists", Page.LIST), LinearLayout.LayoutParams(0, px(56), 1f))
-        bottomNav.addView(navTab("Trim URL", Page.URL), LinearLayout.LayoutParams(0, px(56), 1f))
-        bottomNav.addView(navTab("Settings", Page.SETTINGS), LinearLayout.LayoutParams(0, px(56), 1f))
+        bottomNav.addView(navTab("Playlists", Page.LIST, "list"), LinearLayout.LayoutParams(0, px(62), 1f))
+        bottomNav.addView(navTab("Trim URL", Page.URL, "link"), LinearLayout.LayoutParams(0, px(62), 1f))
+        bottomNav.addView(navTab("Settings", Page.SETTINGS, "gear"), LinearLayout.LayoutParams(0, px(62), 1f))
         paintNav()
     }
 
-internal fun MainActivity.navTab(name: String, page: Page) = TextView(this).apply {
-        text = name
-        textSize = 13f
-        gravity = Gravity.CENTER
+internal fun MainActivity.navTab(name: String, page: Page, kind: String) = column(0, px(4), 0, px(2)).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
         tag = page
         contentDescription = name
-        minHeight = px(48)
+        minimumHeight = px(56)
+        addView(NavIcon(this@navTab, kind, soft()).apply {
+            layoutParams = LinearLayout.LayoutParams(px(22), px(22))
+        })
+        addView(label(name, 12f, soft(), false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, px(2), 0, 0)
+        })
         setOnClickListener {
             if (history.lastOrNull() == page && history.size == 1) return@setOnClickListener
             history.clear()
@@ -100,17 +105,18 @@ internal fun MainActivity.navTab(name: String, page: Page) = TextView(this).appl
     }
 
 internal fun MainActivity.paintNav() {
-        bottomNav.setBackgroundColor(cardBg())
+        bottomNav.setBackgroundColor(pageBg())
         val section = when (history.lastOrNull()) {
             Page.URL, Page.EDITOR, Page.SIGNIN -> Page.URL
             Page.SETTINGS, Page.ABOUT -> Page.SETTINGS
             else -> Page.LIST
         }
         for (i in 0 until bottomNav.childCount) {
-            val child = bottomNav.getChildAt(i) as? TextView ?: continue
+            val child = bottomNav.getChildAt(i) as? LinearLayout ?: continue
             val on = child.tag == section
-            child.setTextColor(if (on) BRAND else soft())
-            child.setTypeface(child.typeface, if (on) Typeface.BOLD else Typeface.NORMAL)
+            val color = if (on) BRAND else soft()
+            (child.getChildAt(0) as? NavIcon)?.tint(color)
+            (child.getChildAt(1) as? TextView)?.setTextColor(color)
         }
     }
 
@@ -135,15 +141,7 @@ internal fun MainActivity.applyBars() {
 
 internal fun MainActivity.drop(parent: LinearLayout, captionText: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
         parent.addView(caption(captionText))
-        val current = options.getOrElse(selected) { options.first() }
-        val box = TextView(this).apply {
-            text = "$current   ▾"
-            setTextColor(ink())
-            textSize = 16f
-            background = rounded(fieldBg(), 10)
-            setPadding(px(12), px(14), px(12), px(14))
-            setOnClickListener { popup(this, options) { choice -> onPick(options.indexOf(choice)) } }
-        }
+        val box = choiceBox(options, selected, onPick)
         parent.addView(box)
         parent.addView(spaceH(8))
     }
@@ -190,4 +188,39 @@ internal fun MainActivity.popup(anchor: View, options: List<String>, onPick: (St
             popup.showAsDropDown(anchor)
         }
     }
+
+internal class NavIcon(context: android.content.Context, private val kind: String, color: Int) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    fun tint(color: Int) {
+        paint.color = color
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        paint.strokeWidth = w * 0.09f
+        when (kind) {
+            "link" -> {
+                canvas.drawRoundRect(w * 0.18f, h * 0.38f, w * 0.62f, h * 0.78f, w * 0.16f, w * 0.16f, paint)
+                canvas.drawRoundRect(w * 0.38f, h * 0.18f, w * 0.82f, h * 0.58f, w * 0.16f, w * 0.16f, paint)
+            }
+            "gear" -> {
+                canvas.drawCircle(w / 2f, h / 2f, w * 0.18f, paint)
+                canvas.drawCircle(w / 2f, h / 2f, w * 0.36f, paint)
+            }
+            else -> {
+                canvas.drawLine(w * 0.18f, h * 0.30f, w * 0.82f, h * 0.30f, paint)
+                canvas.drawLine(w * 0.18f, h * 0.50f, w * 0.82f, h * 0.50f, paint)
+                canvas.drawLine(w * 0.18f, h * 0.70f, w * 0.82f, h * 0.70f, paint)
+            }
+        }
+    }
+}
 

@@ -69,6 +69,7 @@ internal class Glyph(context: android.content.Context) : View(context) {
     var kind = "play"
     var lit = false
     var disc = false
+    var discColor = Color.WHITE
     var markColor = Color.WHITE
 
     fun describe() {
@@ -91,10 +92,10 @@ internal class Glyph(context: android.content.Context) : View(context) {
         val cy = h / 2f
         if (disc) {
             paint.style = Paint.Style.FILL
-            paint.color = Color.WHITE
+            paint.color = discColor
             canvas.drawCircle(cx, cy, minOf(w, h) / 2f, paint)
         }
-        paint.color = if (disc) Color.BLACK else if (lit) Color.rgb(80, 160, 255) else markColor
+        paint.color = if (disc) markColor else if (lit) Color.rgb(50, 118, 255) else markColor
         val s = minOf(w, h) * if (disc) 0.26f else 0.32f
         when (kind) {
             "pause" -> {

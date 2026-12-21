@@ -424,9 +424,10 @@ internal fun MainActivity.field(hint: String) = EditText(this).apply {
         this.hint = hint
         setTextColor(ink())
         setHintTextColor(soft())
-        background = rounded(fieldBg(), 10)
-        setPadding(px(12), px(12), px(12), px(12))
+        background = stroked(fieldBg(), 12)
+        setPadding(px(14), px(14), px(14), px(14))
         setSingleLine(true)
+        minHeight = px(52)
     }
 
 internal fun MainActivity.dialogField(hint: String) = EditText(this).apply {
@@ -502,6 +503,12 @@ internal fun MainActivity.iconButton(kind: String, disc: Boolean, lit: Boolean, 
         this.kind = kind
         this.disc = disc
         this.lit = lit
+        if (disc) {
+            discColor = BRAND
+            markColor = Color.WHITE
+        } else {
+            markColor = ink()
+        }
         val size = if (disc) px(68) else px(48)
         layoutParams = LinearLayout.LayoutParams(size, size).apply {
             marginStart = px(4)
@@ -517,13 +524,62 @@ internal fun MainActivity.spaceH(height: Int) = View(this).apply { layoutParams 
 
 internal fun MainActivity.rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = px(radius).toFloat() }
 
+internal fun MainActivity.stroked(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = px(radius).toFloat()
+        setStroke(px(1), line())
+    }
+
+internal fun MainActivity.line() = if (dark) Color.rgb(42, 46, 56) else Color.rgb(214, 218, 224)
+
+internal fun MainActivity.hairline() = View(this).apply {
+        setBackgroundColor(line())
+        layoutParams = LinearLayout.LayoutParams(MATCH, px(1))
+    }
+
+internal fun MainActivity.segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout {
+        val box = row().apply {
+            background = stroked(fieldBg(), 12)
+            setPadding(px(4), px(4), px(4), px(4))
+        }
+        options.forEachIndexed { index, name ->
+            val on = index == selected
+            box.addView(TextView(this).apply {
+                text = name
+                gravity = Gravity.CENTER
+                textSize = 14f
+                setTextColor(if (on) Color.WHITE else soft())
+                background = if (on) rounded(BRAND, 10) else null
+                minHeight = px(48)
+                contentDescription = name
+                setOnClickListener { if (!on) onPick(index) }
+            }, LinearLayout.LayoutParams(0, px(48), 1f))
+        }
+        return box
+    }
+
+internal fun MainActivity.choiceBox(options: List<String>, selected: Int, onPick: (Int) -> Unit): TextView {
+        val current = options.getOrElse(selected) { options.first() }
+        return TextView(this).apply {
+            text = "$current   ▾"
+            setTextColor(ink())
+            textSize = 15f
+            gravity = Gravity.CENTER_VERTICAL
+            background = stroked(fieldBg(), 12)
+            setPadding(px(12), px(12), px(12), px(12))
+            minHeight = px(48)
+            contentDescription = current
+            setOnClickListener { popup(this, options) { choice -> onPick(options.indexOf(choice)) } }
+        }
+    }
+
 internal fun MainActivity.pageBg() = if (dark) Color.BLACK else Color.rgb(244, 245, 247)
 
-internal fun MainActivity.cardBg() = if (dark) Color.rgb(28, 28, 28) else Color.WHITE
+internal fun MainActivity.cardBg() = if (dark) Color.rgb(18, 18, 20) else Color.WHITE
 
 internal fun MainActivity.sheetBg() = if (dark) Color.rgb(48, 48, 48) else Color.rgb(232, 234, 238)
 
-internal fun MainActivity.fieldBg() = if (dark) Color.rgb(30, 37, 50) else Color.rgb(255, 255, 255)
+internal fun MainActivity.fieldBg() = if (dark) Color.rgb(16, 18, 24) else Color.rgb(255, 255, 255)
 
 internal fun MainActivity.dialogBg() = if (dark) Color.rgb(42, 42, 46) else Color.WHITE
 

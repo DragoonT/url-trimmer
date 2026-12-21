@@ -66,22 +66,24 @@ import org.json.JSONObject
 
 
 internal fun MainActivity.listPage(): View {
-        val root = column(px(16), px(18), px(16), px(12)).apply { setBackgroundColor(pageBg()) }
-        root.addView(titleBar("Trim Playlist"))
+        val root = FrameLayout(this).apply { setBackgroundColor(pageBg()) }
+        val page = column(px(16), px(12), px(16), px(8)).apply { setBackgroundColor(pageBg()) }
+        page.addView(titleBar("Trim Playlist"))
         val scroll = ScrollView(this)
-        val list = column(0, px(12), 0, px(80))
+        val list = column(0, px(4), 0, px(88))
         if (library.playlists.isEmpty()) list.addView(muted("No playlists yet. Tap New playlist to make one."))
         library.playlists.forEachIndexed { index, playlist ->
             val row = row().apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, px(10), 0, px(10))
+                setPadding(0, px(12), 0, px(12))
                 setOnClickListener {
                     library.selected = index
                     library.save()
                     open(Page.DETAIL)
                 }
             }
-            row.addView(RecordView(this).apply { layoutParams = LinearLayout.LayoutParams(px(56), px(56)) })
+            val cover = playlist.tracks.firstOrNull()
+            row.addView(artView(cover, px(48), px(48)))
             val text = column(px(12), 0, 0, 0)
             text.addView(label(playlist.name, 16f, ink(), true))
             text.addView(muted("${playlist.tracks.size} song${if (playlist.tracks.size == 1) "" else "s"}"))
@@ -90,46 +92,56 @@ internal fun MainActivity.listPage(): View {
                 playlistMenu(index)
             }.apply { contentDescription = "Playlist menu" })
             list.addView(row)
+            if (index != library.playlists.lastIndex) list.addView(hairline())
         }
         scroll.addView(list)
-        root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        val fab = label("+  New playlist", 16f, Color.BLACK, true).apply {
-            background = rounded(Color.WHITE, 28)
-            setPadding(px(18), px(12), px(18), px(12))
-            minHeight = px(48)
+        page.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
+        val fab = column(px(10), px(10), px(10), px(8)).apply {
+            gravity = Gravity.CENTER
+            background = rounded(BRAND, 32)
             contentDescription = "New playlist"
             setOnClickListener { createPlaylist() }
+            addView(label("New", 12f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+            addView(label("playlist", 11f, Color.WHITE, false).apply { gravity = Gravity.CENTER })
+            addView(label("+", 18f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
         }
-        val fabRow = row().apply { gravity = Gravity.END }
-        fabRow.addView(fab)
-        root.addView(fabRow)
+        root.addView(fab, FrameLayout.LayoutParams(px(72), px(72)).apply {
+            gravity = Gravity.END or Gravity.BOTTOM
+            marginEnd = px(16)
+            bottomMargin = px(16)
+        })
         return root
     }
 
 internal fun MainActivity.detailPage(): View {
         val playlist = library.current()
-        val root = column(px(16), px(12), px(16), px(8)).apply { setBackgroundColor(pageBg()) }
+        val root = column(px(16), px(8), px(16), px(8)).apply { setBackgroundColor(pageBg()) }
         val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        top.addView(ghost("←") { handleBack() }.apply { contentDescription = "Back" })
+        top.addView(label(playlist.name, 18f, ink(), true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
         top.addView(ghost("⋮") { playlistMenu(library.selected) }.apply { contentDescription = "Playlist menu" })
         root.addView(top)
-        val head = row().apply { setPadding(0, px(8), 0, px(12)) }
         val coverTrack = playlist.tracks.getOrNull(library.currentTrack) ?: playlist.tracks.firstOrNull()
-        head.addView(artView(coverTrack, px(108), px(108)))
-        val titles = column(px(14), 0, 0, 0)
-        titles.addView(label(playlist.name, 26f, ink(), true))
-        titles.addView(muted("Playlist · ${playlist.tracks.size} songs"))
-        head.addView(titles, LinearLayout.LayoutParams(0, WRAP, 1f))
-        root.addView(head)
-        val actions = row()
-        actions.addView(iconPill("shuffle", "Shuffle", library.shuffle) {
-            library.shuffle = !library.shuffle
-            library.save()
-            if (playlist.tracks.isNotEmpty()) play(if (library.shuffle) playlist.tracks.indices.random() else 0, 0)
-            show()
+        root.addView(artView(coverTrack, px(168), px(168)).apply {
+            layoutParams = LinearLayout.LayoutParams(px(168), px(168)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = px(8)
+            }
         })
-        actions.addView(space(8))
-        actions.addView(iconPill("play", "Play", true) {
+        root.addView(label(playlist.name, 24f, ink(), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, px(12), 0, 0)
+        })
+        root.addView(muted("${playlist.tracks.size} song${if (playlist.tracks.size == 1) "" else "s"}").apply {
+            gravity = Gravity.CENTER
+            setPadding(0, px(4), 0, px(12))
+        })
+        val actions = row()
+        val play = solid("Play") {
             if (playlist.tracks.isEmpty()) {
                 toast("Add a song first")
             } else {
@@ -137,7 +149,26 @@ internal fun MainActivity.detailPage(): View {
                 val seek = if (start == library.currentTrack) engine.position().coerceAtLeast(0) else 0
                 play(start, seek)
             }
-        })
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, px(48), 1f)
+        }
+        val shuffle = TextView(this).apply {
+            text = "Shuffle"
+            gravity = Gravity.CENTER
+            setTextColor(ink())
+            textSize = 16f
+            background = stroked(Color.TRANSPARENT, 12)
+            contentDescription = "Shuffle"
+            setOnClickListener {
+                library.shuffle = !library.shuffle
+                library.save()
+                if (playlist.tracks.isNotEmpty()) play(if (library.shuffle) playlist.tracks.indices.random() else 0, 0)
+                show()
+            }
+        }
+        actions.addView(play)
+        actions.addView(space(8))
+        actions.addView(shuffle, LinearLayout.LayoutParams(0, px(48), 1f))
         root.addView(actions)
         val addRow = row().apply { setPadding(0, px(8), 0, 0) }
         addRow.addView(ghost("Add files") { pickMedia() })
@@ -336,9 +367,11 @@ internal fun MainActivity.trackRow(index: Int, track: Track, songs: LinearLayout
         }
         row.addView(artView(track, px(46), px(46)))
         val info = column(px(10), 0, 0, 0)
-        info.addView(label(track.title, 15f, ink(), false))
+        info.addView(label(track.title, 15f, ink(), true))
         info.addView(lineView(track))
         row.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val duration = track.durationMs.takeIf { it > 0 } ?: metaCache[track.uri]?.durationMs ?: 0
+        if (duration > 0) row.addView(muted(formatTime(duration)).apply { setPadding(px(6), 0, px(4), 0) })
         val volChip = TextView(this).apply {
             text = String.format("×%.1f", track.volume)
             setTextColor(if (track.volume > 1.01f || track.volume < 0.99f) ink() else soft())

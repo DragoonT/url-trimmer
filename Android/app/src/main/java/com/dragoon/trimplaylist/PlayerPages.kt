@@ -73,7 +73,7 @@ import org.json.JSONObject
 internal fun MainActivity.playerPage(): View {
         val track = library.current().tracks.getOrNull(library.currentTrack)
         if (track?.video == true) return videoPlayer(track)
-        val root = column(px(18), px(12), px(18), px(16)).apply { setBackgroundColor(cardBg()) }
+        val root = column(px(18), px(12), px(18), px(16)).apply { setBackgroundColor(pageBg()) }
         val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(ghost("⌄") { handleBack() }.apply { contentDescription = "Close player" })
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -87,14 +87,17 @@ internal fun MainActivity.playerPage(): View {
             videoHost = videoFrame(px(280))
             root.addView(videoHost, LinearLayout.LayoutParams(MATCH, px(280)).apply { topMargin = px(12) })
         } else {
-            root.addView(artView(track, MATCH, px(280)).apply {
-                layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { topMargin = px(12) }
+            root.addView(artView(track, px(240), px(240)).apply {
+                layoutParams = LinearLayout.LayoutParams(px(240), px(240)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    topMargin = px(12)
+                }
             })
         }
         root.addView(spaceH(18))
-        playerTitle = label(track?.title ?: "Select a track", 22f, ink(), true)
+        playerTitle = label(track?.title ?: "Select a track", 22f, ink(), true).apply { gravity = Gravity.CENTER }
         root.addView(playerTitle)
-        playerArtist = muted(track?.let { trackLine(it) } ?: " ")
+        playerArtist = muted(track?.let { trackLine(it) } ?: " ").apply { gravity = Gravity.CENTER }
         root.addView(playerArtist)
         val times = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(16), 0, 0) }
         playerTime = muted("0:00")
@@ -224,10 +227,11 @@ internal fun MainActivity.refreshMini() {
         if (track == null || page == Page.PLAYER || page == Page.QUEUE || page == Page.URL || page == Page.ONLINE || page == Page.EDITOR || page == Page.SIGNIN || page == Page.SETTINGS || page == Page.ABOUT) return
         val bar = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(if (dark) Color.rgb(58, 58, 58) else Color.rgb(226, 228, 232))
+            background = stroked(cardBg(), 16)
             setPadding(px(10), px(8), px(10), px(8))
             setOnClickListener { open(Page.PLAYER) }
         }
+        miniWrap.setPadding(px(12), px(4), px(12), px(6))
         bar.addView(artView(track, px(42), px(42)))
         val text = column(px(10), 0, 0, 0)
         miniTitle = label(track.title, 14f, ink(), false)
@@ -733,13 +737,13 @@ internal fun MainActivity.youtubeChrome(track: Track): View {
         })
         chrome.addView(top, FrameLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.TOP })
         val center = row().apply { gravity = Gravity.CENTER }
-        center.addView(iconButton("prev", false, false) { step(-1); revealFullscreenChrome() })
+        center.addView(iconButton("prev", false, false) { step(-1); revealFullscreenChrome() }.apply { markColor = Color.WHITE })
         playerPlay = iconButton(if (engine.playing()) "pause" else "play", true, false) {
             togglePlay()
             revealFullscreenChrome()
         }
         center.addView(playerPlay)
-        center.addView(iconButton("next", false, false) { step(1); revealFullscreenChrome() })
+        center.addView(iconButton("next", false, false) { step(1); revealFullscreenChrome() }.apply { markColor = Color.WHITE })
         chrome.addView(center, FrameLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.CENTER })
         val bottom = column(px(12), px(6), px(8), px(10)).apply {
             setBackgroundColor(Color.argb(120, 0, 0, 0))
