@@ -237,34 +237,53 @@ class MainActivity : Activity() {
         miniWrap = column(0, 0, 0, 0)
         val column = column(0, 0, 0, 0).apply { setBackgroundColor(pageBg()) }
         column.addView(body, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        downloadStrip = column(px(16), px(8), px(16), px(8)).apply {
-            setBackgroundColor(cardBg())
+        downloadStrip = column(px(14), px(10), px(14), px(10)).apply {
+            background = stroked(cardBg(), 12)
             visibility = View.GONE
+            setOnClickListener {
+                val full = downloadLabel.text?.toString().orEmpty().trim()
+                if (full.isNotBlank()) appConfirm(title = "Status", message = full, confirmLabel = "OK", cancelLabel = "Clear", onConfirm = { }, onCancel = { downloadCleared = true; downloadStrip.visibility = View.GONE })
+            }
         }
-        downloadLabel = muted(" ").apply { layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f) }
+        downloadLabel = label(" ", 13f, ink(), false).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+        }
         val clear = label("Clear", 13f, BRAND, true).apply {
-            setPadding(px(8), 0, 0, 0)
+            gravity = Gravity.CENTER
+            minHeight = px(36)
+            setPadding(px(12), px(6), px(4), px(6))
+            contentDescription = "Clear status"
             setOnClickListener { downloadCleared = true; downloadStrip.visibility = View.GONE }
         }
-        val head = row()
+        val head = row().apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(downloadLabel)
         head.addView(clear)
-        downloadTrack = FrameLayout(this).apply { setBackgroundColor(if (dark) Color.rgb(40, 44, 54) else Color.rgb(210, 214, 220)) }
+        downloadTrack = FrameLayout(this).apply { background = rounded(if (dark) Color.rgb(36, 40, 50) else Color.rgb(210, 214, 220), 3) }
         downloadFill = View(this).apply {
-            setBackgroundColor(BRAND)
+            background = rounded(BRAND, 3)
             pivotX = 0f
             scaleX = 0f
         }
         downloadTrack.addView(downloadFill, FrameLayout.LayoutParams(MATCH, MATCH))
         downloadStrip.addView(head)
-        downloadStrip.addView(downloadTrack, LinearLayout.LayoutParams(MATCH, px(6)).apply { topMargin = px(6) })
-        column.addView(downloadStrip)
+        downloadStrip.addView(downloadTrack, LinearLayout.LayoutParams(MATCH, px(4)).apply { topMargin = px(8) })
+        column.addView(downloadStrip, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+            marginStart = px(16)
+            marginEnd = px(16)
+            topMargin = px(4)
+            bottomMargin = px(6)
+        })
         column.addView(miniWrap)
         buildNav()
         column.addView(bottomNav)
         shell.addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
         shell.setOnApplyWindowInsetsListener { view, insets ->
-            if (Build.VERSION.SDK_INT >= 30) {
+            val hideBars = fullscreen && history.lastOrNull() == Page.PLAYER
+            if (hideBars) {
+                view.setPadding(0, 0, 0, 0)
+            } else if (Build.VERSION.SDK_INT >= 30) {
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             } else {
@@ -275,6 +294,7 @@ class MainActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         setContentView(shell)
+        shell.requestApplyInsets()
         applyBars()
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
@@ -419,14 +439,17 @@ class MainActivity : Activity() {
 
     internal fun applyFullscreenSystem(on: Boolean) {
         if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(!on)
-            val controller = window.insetsController ?: return
-            if (on) {
-                controller.hide(WindowInsets.Type.systemBars())
-                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            } else {
-                controller.show(WindowInsets.Type.systemBars())
+            window.setDecorFitsSystemWindows(false)
+            val controller = window.insetsController
+            if (controller != null) {
+                if (on) {
+                    controller.hide(WindowInsets.Type.systemBars())
+                    controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                } else {
+                    controller.show(WindowInsets.Type.systemBars())
+                }
             }
+            shell.requestApplyInsets()
         } else {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = if (on) {

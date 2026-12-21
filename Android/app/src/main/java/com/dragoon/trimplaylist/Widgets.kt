@@ -277,7 +277,7 @@ internal fun MainActivity.titlesMatch(a: String, b: String): Boolean {
     }
 
 internal fun MainActivity.isTrimPlaylistUri(raw: String): Boolean {
-        if (raw.isBlank() || raw.startsWith("embedded:")) return false
+        if (raw.isBlank() || raw.startsWith("embedded:") || raw.startsWith("video:")) return false
         if (raw.contains("Download/TrimPlaylist", ignoreCase = true) || raw.contains("/TrimPlaylist/")) return true
         return try {
             val uri = Uri.parse(raw)
@@ -418,7 +418,7 @@ internal fun MainActivity.label(value: String, size: Float, color: Int, bold: Bo
 
 internal fun MainActivity.muted(value: String) = label(value, 13f, soft(), false)
 
-internal fun MainActivity.caption(value: String) = muted(value).apply { setPadding(0, px(8), 0, px(4)) }
+internal fun MainActivity.caption(value: String) = label(value, 14f, ink(), true).apply { setPadding(0, px(10), 0, px(8)) }
 
 internal fun MainActivity.field(hint: String) = EditText(this).apply {
         this.hint = hint
@@ -530,10 +530,12 @@ internal fun MainActivity.stroked(color: Int, radius: Int) = GradientDrawable().
         setStroke(px(1), line())
     }
 
-internal fun MainActivity.line() = if (dark) Color.rgb(42, 46, 56) else Color.rgb(214, 218, 224)
+internal fun MainActivity.line() = if (dark) OLED_BORDER else Color.rgb(214, 218, 224)
+
+internal fun MainActivity.dividerColor() = if (dark) OLED_DIVIDER else Color.rgb(228, 231, 236)
 
 internal fun MainActivity.hairline() = View(this).apply {
-        setBackgroundColor(line())
+        setBackgroundColor(dividerColor())
         layoutParams = LinearLayout.LayoutParams(MATCH, px(1))
     }
 
@@ -548,12 +550,9 @@ internal fun MainActivity.segmented(options: List<String>, selected: Int, onPick
                 text = name
                 gravity = Gravity.CENTER
                 textSize = 14f
-                setTextColor(if (on) BRAND else soft())
-                background = if (on) GradientDrawable().apply {
-                    setColor(fieldBg())
-                    cornerRadius = px(10).toFloat()
-                    setStroke(px(2), BRAND)
-                } else null
+                setTextColor(if (on) Color.WHITE else soft())
+                setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+                background = if (on) rounded(BRAND, 9) else null
                 minHeight = px(48)
                 contentDescription = name
                 setOnClickListener { if (!on) onPick(index) }
@@ -577,7 +576,9 @@ internal fun MainActivity.choiceBox(options: List<String>, selected: Int, icon: 
             })
         }
         box.addView(label(current, 15f, ink(), false), LinearLayout.LayoutParams(0, WRAP, 1f))
-        box.addView(label("▾", 14f, soft(), false))
+        box.addView(Mark(this, "chevron", soft()).apply {
+            layoutParams = LinearLayout.LayoutParams(px(16), px(16)).apply { marginStart = px(6) }
+        })
         box.setOnClickListener { popup(box, options) { choice -> onPick(options.indexOf(choice)) } }
         return box
     }
@@ -587,26 +588,22 @@ internal fun MainActivity.typeTabs(selected: Int, onPick: (Int) -> Unit): Linear
         val icons = listOf("video", "music", "image", "gif")
         val box = row().apply {
             background = stroked(fieldBg(), 12)
-            setPadding(px(4), px(4), px(4), px(4))
+            setPadding(px(3), px(3), px(3), px(3))
         }
         names.forEachIndexed { index, name ->
             val on = index == selected
             val tab = column(0, px(8), 0, px(8)).apply {
                 gravity = Gravity.CENTER
-                background = if (on) GradientDrawable().apply {
-                    setColor(fieldBg())
-                    cornerRadius = px(10).toFloat()
-                    setStroke(px(2), BRAND)
-                } else null
+                background = if (on) rounded(BRAND, 9) else null
                 contentDescription = name
                 setOnClickListener { if (!on) onPick(index) }
             }
-            tab.addView(Mark(this, icons[index], if (on) BRAND else soft()).apply {
+            tab.addView(Mark(this, icons[index], if (on) Color.WHITE else soft()).apply {
                 layoutParams = LinearLayout.LayoutParams(px(22), px(22))
             })
-            tab.addView(label(name, 12f, if (on) BRAND else soft(), false).apply {
+            tab.addView(label(name, 12f, if (on) Color.WHITE else soft(), on).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, px(4), 0, 0)
+                setPadding(0, px(5), 0, 0)
             })
             box.addView(tab, LinearLayout.LayoutParams(0, px(68), 1f))
         }
@@ -622,28 +619,28 @@ internal fun MainActivity.downloadButton(value: String, action: () -> Unit): Vie
             setPadding(px(16), px(12), px(16), px(12))
             setOnClickListener { action() }
         }
-        button.addView(label(value, 16f, Color.WHITE, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, WRAP, 1f))
         button.addView(Mark(this, "download", Color.WHITE).apply {
-            layoutParams = LinearLayout.LayoutParams(px(22), px(22))
+            layoutParams = LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(8) }
         })
+        button.addView(label(value, 16f, Color.WHITE, true))
         return button
     }
 
-internal fun MainActivity.pageBg() = if (dark) Color.BLACK else Color.rgb(244, 245, 247)
+internal fun MainActivity.pageBg() = if (dark) BG else Color.rgb(244, 245, 247)
 
-internal fun MainActivity.cardBg() = if (dark) Color.rgb(18, 18, 20) else Color.WHITE
+internal fun MainActivity.cardBg() = if (dark) OLED_CARD else Color.WHITE
 
-internal fun MainActivity.sheetBg() = if (dark) Color.rgb(48, 48, 48) else Color.rgb(232, 234, 238)
+internal fun MainActivity.sheetBg() = if (dark) OLED_DIALOG else Color.rgb(232, 234, 238)
 
-internal fun MainActivity.fieldBg() = if (dark) Color.rgb(16, 18, 24) else Color.rgb(255, 255, 255)
+internal fun MainActivity.fieldBg() = if (dark) OLED_SURFACE else Color.WHITE
 
-internal fun MainActivity.dialogBg() = if (dark) Color.rgb(42, 42, 46) else Color.WHITE
+internal fun MainActivity.dialogBg() = if (dark) OLED_DIALOG else Color.WHITE
 
-internal fun MainActivity.selectedBg() = if (dark) Color.rgb(36, 36, 36) else Color.rgb(226, 230, 236)
+internal fun MainActivity.selectedBg() = if (dark) OLED_SELECTED else Color.rgb(226, 230, 236)
 
-internal fun MainActivity.ink() = if (dark) Color.WHITE else Color.rgb(22, 24, 28)
+internal fun MainActivity.ink() = if (dark) OLED_INK else Color.rgb(22, 24, 28)
 
-internal fun MainActivity.soft() = if (dark) Color.rgb(181, 181, 181) else Color.rgb(90, 96, 105)
+internal fun MainActivity.soft() = if (dark) OLED_SOFT else Color.rgb(90, 96, 105)
 
 internal fun MainActivity.px(value: Int) = (value * resources.displayMetrics.density).toInt()
 

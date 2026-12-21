@@ -227,20 +227,20 @@ internal fun MainActivity.refreshMini() {
         if (track == null || page == Page.PLAYER || page == Page.QUEUE || page == Page.URL || page == Page.ONLINE || page == Page.EDITOR || page == Page.SIGNIN || page == Page.SETTINGS || page == Page.ABOUT) return
         val bar = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = stroked(cardBg(), 16)
+            background = stroked(cardBg(), 14)
             setPadding(px(10), px(8), px(10), px(8))
             setOnClickListener { open(Page.PLAYER) }
         }
-        miniWrap.setPadding(px(12), px(4), px(12), px(6))
-        bar.addView(artView(track, px(42), px(42)))
-        val text = column(px(10), 0, 0, 0)
-        miniTitle = label(track.title, 14f, ink(), true)
+        miniWrap.setPadding(px(16), px(4), px(16), px(8))
+        bar.addView(artView(track, px(44), px(44)))
+        val text = column(px(12), 0, px(8), 0)
+        miniTitle = label(track.title, 14f, ink(), true).apply { maxLines = 1 }
         text.addView(miniTitle)
         val duration = track.durationMs.takeIf { it > 0 } ?: metaCache[track.uri]?.durationMs ?: 0
-        text.addView(muted(if (duration > 0) formatTime(duration) else trackLine(track)))
+        text.addView(muted(if (duration > 0) formatTime(duration) else trackLine(track)).apply { maxLines = 1 })
         bar.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
         miniPlay = iconButton(if (engine.playing()) "pause" else "play", true, false) { togglePlay() }.apply {
-            layoutParams = LinearLayout.LayoutParams(px(40), px(40))
+            layoutParams = LinearLayout.LayoutParams(px(44), px(44))
         }
         bar.addView(miniPlay)
         miniWrap.addView(bar)
@@ -967,6 +967,8 @@ internal fun MainActivity.guessArtist(title: String): String {
         }
     }
 
+private val artProbed = HashSet<String>()
+
 internal fun MainActivity.ensureMeta(track: Track) {
         if (track.uri.isBlank() || metaLoading.contains(track.uri)) return
         if (metaCache[track.uri] == null && (track.artist.isNotBlank() || track.durationMs > 0 || track.thumb.isNotBlank())) {
@@ -974,7 +976,7 @@ internal fun MainActivity.ensureMeta(track: Track) {
         }
         val cached = metaCache[track.uri]
         if (cached != null && artCache.containsKey(track.uri)) return
-        if (cached != null && track.thumb.isBlank() && cached.thumbUrl.isBlank() && track.kind != "online" && !track.uri.startsWith("content:") && !track.uri.startsWith("file:")) return
+        if (cached != null && artProbed.contains(track.uri)) return
         // While this file is playing, only fill cache from known fields — never open a retriever on it.
         if (isActivelyPlayingUri(track.uri)) {
             if (cached == null) {
@@ -984,7 +986,7 @@ internal fun MainActivity.ensureMeta(track: Track) {
                     track.thumb,
                 )
             }
-            if (!artCache.containsKey(track.uri) && track.thumb.isNotBlank()) {
+            if (!artCache.containsKey(track.uri) && track.thumb.isNotBlank() && !track.thumb.startsWith("embedded:") && !track.thumb.startsWith("video:")) {
                 thread(name = "track-art") {
                     val art = decodeArt(track.thumb)
                     if (art != null) runOnUiThread {
@@ -998,9 +1000,12 @@ internal fun MainActivity.ensureMeta(track: Track) {
         metaLoading.add(track.uri)
         thread(name = "track-meta") {
             try {
-                val loaded = if (cached != null && track.kind != "online") cached else readMeta(track)
+                val isLocal = track.uri.startsWith("content:") || track.uri.startsWith("file:") || track.uri.startsWith("/")
+                val needsProbe = cached == null || track.kind == "online" || (isLocal && !artCache.containsKey(track.uri) && (track.thumb.isBlank() || track.thumb.startsWith("embedded:") || track.thumb.startsWith("video:")))
+                val loaded = if (!needsProbe && cached != null) cached else readMeta(track)
                 val art = loadArtBitmap(track, loaded)
                 runOnUiThread {
+                    artProbed.add(track.uri)
                     metaCache[track.uri] = loaded
                     if (art != null) artCache[track.uri] = art
                     applyTrackMeta(track, loaded)
@@ -1044,8 +1049,37 @@ internal fun MainActivity.loadArtBitmap(track: Track, loaded: Meta): Bitmap? {
         return null
     }
 
+private fun MainActivity.retrieveLocalArt(targetUri: String, preferFrame: Boolean): Bitmap? {
+        if (targetUri.isBlank() || isActivelyPlayingUri(targetUri)) return null
+        val retriever = MediaMetadataRetriever()
+        return try {
+            val uri = Uri.parse(targetUri)
+            when {
+                targetUri.startsWith("content:") || targetUri.startsWith("file:") -> retriever.setDataSource(this, uri)
+                targetUri.startsWith("/") -> retriever.setDataSource(targetUri)
+                else -> retriever.setDataSource(this, uri)
+            }
+            if (!preferFrame) {
+                retriever.embeddedPicture?.let { bytes ->
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { return it }
+                }
+            }
+            val hasVideo = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"
+            if (preferFrame || hasVideo) {
+                retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: retriever.getFrameAtTime(-1L)
+            } else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
+        }
+    }
+
 internal fun MainActivity.decodeArt(source: String): Bitmap? = try {
         when {
+            source.startsWith("embedded:") -> retrieveLocalArt(source.removePrefix("embedded:"), preferFrame = false)
+            source.startsWith("video:") -> retrieveLocalArt(source.removePrefix("video:"), preferFrame = true)
             source.startsWith("content:") || source.startsWith("file:") -> {
                 contentResolver.openInputStream(Uri.parse(source))?.use { android.graphics.BitmapFactory.decodeStream(it) }
             }
@@ -1083,8 +1117,8 @@ internal fun MainActivity.readMeta(track: Track): Meta {
         if (isActivelyPlayingUri(track.uri)) {
             return Meta(guess, track.durationMs, track.thumb)
         }
+        val retriever = MediaMetadataRetriever()
         return try {
-            val retriever = MediaMetadataRetriever()
             val uri = Uri.parse(track.uri)
             when {
                 track.uri.startsWith("content:") || track.uri.startsWith("file:") -> retriever.setDataSource(this, uri)
@@ -1098,18 +1132,24 @@ internal fun MainActivity.readMeta(track: Track): Meta {
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull()
                 ?: track.durationMs
             val embedded = retriever.embeddedPicture
-            retriever.release()
+            val hasVideo = track.video || retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"
             var thumb = track.thumb
+            var artBitmap: Bitmap? = null
             if (embedded != null) {
-                val bitmap = android.graphics.BitmapFactory.decodeByteArray(embedded, 0, embedded.size)
-                if (bitmap != null) {
-                    artCache[track.uri] = bitmap
-                    if (thumb.isBlank()) thumb = "embedded:${track.uri}"
-                }
+                artBitmap = android.graphics.BitmapFactory.decodeByteArray(embedded, 0, embedded.size)
+                if (artBitmap != null && thumb.isBlank()) thumb = "embedded:${track.uri}"
             }
+            if (artBitmap == null && hasVideo) {
+                artBitmap = retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: retriever.getFrameAtTime(-1L)
+                if (artBitmap != null && thumb.isBlank()) thumb = "video:${track.uri}"
+            }
+            if (artBitmap != null) artCache[track.uri] = artBitmap
             Meta(artist, duration, thumb)
         } catch (_: Exception) {
             Meta(guess, track.durationMs, track.thumb)
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
         }
     }
 

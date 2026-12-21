@@ -83,7 +83,11 @@ internal class Glyph(context: android.content.Context) : View(context) {
             else -> "Play"
         }
     }
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
@@ -95,23 +99,25 @@ internal class Glyph(context: android.content.Context) : View(context) {
             paint.color = discColor
             canvas.drawCircle(cx, cy, minOf(w, h) / 2f, paint)
         }
-        paint.color = if (disc) markColor else if (lit) Color.rgb(50, 118, 255) else markColor
-        val s = minOf(w, h) * if (disc) 0.26f else 0.32f
+        paint.color = if (disc) markColor else if (lit) BRAND else markColor
+        val s = minOf(w, h) * if (disc) 0.25f else 0.31f
         when (kind) {
             "pause" -> {
                 paint.style = Paint.Style.FILL
-                canvas.drawRoundRect(cx - s * 0.72f, cy - s, cx - s * 0.18f, cy + s, 3f, 3f, paint)
-                canvas.drawRoundRect(cx + s * 0.18f, cy - s, cx + s * 0.72f, cy + s, 3f, 3f, paint)
+                val r = (s * 0.14f).coerceAtLeast(1.5f)
+                canvas.drawRoundRect(cx - s * 0.68f, cy - s * 0.92f, cx - s * 0.18f, cy + s * 0.92f, r, r, paint)
+                canvas.drawRoundRect(cx + s * 0.18f, cy - s * 0.92f, cx + s * 0.68f, cy + s * 0.92f, r, r, paint)
             }
             "prev", "next" -> drawSkip(canvas, cx, cy, s, kind == "next")
             "shuffle" -> drawShuffle(canvas, cx, cy, s)
             "repeat", "repeat1" -> drawRepeat(canvas, cx, cy, s, kind == "repeat1")
             else -> {
+                // Optically centered play triangle (shifted slightly right of geometric center)
                 paint.style = Paint.Style.FILL
                 val path = Path()
-                path.moveTo(cx - s * 0.45f, cy - s)
-                path.lineTo(cx + s * 0.9f, cy)
-                path.lineTo(cx - s * 0.45f, cy + s)
+                path.moveTo(cx - s * 0.50f, cy - s * 0.92f)
+                path.lineTo(cx + s * 0.92f, cy)
+                path.lineTo(cx - s * 0.50f, cy + s * 0.92f)
                 path.close()
                 canvas.drawPath(path, paint)
             }
@@ -122,39 +128,43 @@ internal class Glyph(context: android.content.Context) : View(context) {
         paint.style = Paint.Style.FILL
         val dir = if (forward) 1f else -1f
         val path = Path()
-        path.moveTo(cx - dir * s * 0.05f, cy - s)
-        path.lineTo(cx + dir * s, cy)
-        path.lineTo(cx - dir * s * 0.05f, cy + s)
+        path.moveTo(cx - dir * s * 0.10f, cy - s * 0.88f)
+        path.lineTo(cx + dir * s * 0.92f, cy)
+        path.lineTo(cx - dir * s * 0.10f, cy + s * 0.88f)
         path.close()
         canvas.drawPath(path, paint)
-        canvas.drawRoundRect(cx - dir * s * 1.05f, cy - s, cx - dir * s * 0.62f, cy + s, 2f, 2f, paint)
+        val r = (s * 0.12f).coerceAtLeast(1.5f)
+        canvas.drawRoundRect(cx - dir * s * 0.96f, cy - s * 0.88f, cx - dir * s * 0.58f, cy + s * 0.88f, r, r, paint)
     }
 
     private fun drawShuffle(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = s * 0.22f
+        paint.strokeWidth = (s * 0.22f).coerceAtLeast(2f)
         val top = Path()
-        top.moveTo(cx - s, cy - s * 0.45f)
-        top.cubicTo(cx - s * 0.1f, cy - s * 0.45f, cx + s * 0.1f, cy + s * 0.45f, cx + s * 0.72f, cy + s * 0.45f)
+        top.moveTo(cx - s * 0.92f, cy - s * 0.48f)
+        top.cubicTo(cx - s * 0.12f, cy - s * 0.48f, cx + s * 0.08f, cy + s * 0.48f, cx + s * 0.72f, cy + s * 0.48f)
         canvas.drawPath(top, paint)
         val bottom = Path()
-        bottom.moveTo(cx - s, cy + s * 0.45f)
-        bottom.cubicTo(cx - s * 0.1f, cy + s * 0.45f, cx + s * 0.1f, cy - s * 0.45f, cx + s * 0.72f, cy - s * 0.45f)
+        bottom.moveTo(cx - s * 0.92f, cy + s * 0.48f)
+        bottom.cubicTo(cx - s * 0.12f, cy + s * 0.48f, cx + s * 0.08f, cy - s * 0.48f, cx + s * 0.72f, cy - s * 0.48f)
         canvas.drawPath(bottom, paint)
-        paint.style = Paint.Style.FILL
-        arrowHead(canvas, cx + s * 0.72f, cy - s * 0.45f, s * 0.45f, -0.4f)
-        arrowHead(canvas, cx + s * 0.72f, cy + s * 0.45f, s * 0.45f, 0.4f)
+        // Crisp open chevron arrowheads matching stroke weight
+        val ah = s * 0.30f
+        canvas.drawLine(cx + s * 0.72f - ah, cy - s * 0.48f - ah * 0.85f, cx + s * 0.88f, cy - s * 0.48f, paint)
+        canvas.drawLine(cx + s * 0.72f - ah, cy - s * 0.48f + ah * 0.85f, cx + s * 0.88f, cy - s * 0.48f, paint)
+        canvas.drawLine(cx + s * 0.72f - ah, cy + s * 0.48f - ah * 0.85f, cx + s * 0.88f, cy + s * 0.48f, paint)
+        canvas.drawLine(cx + s * 0.72f - ah, cy + s * 0.48f + ah * 0.85f, cx + s * 0.88f, cy + s * 0.48f, paint)
     }
 
     private fun drawRepeat(canvas: Canvas, cx: Float, cy: Float, s: Float, one: Boolean) {
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = s * 0.2f
-        canvas.drawArc(cx - s, cy - s * 0.85f, cx + s * 0.75f, cy + s * 0.85f, 30f, 290f, false, paint)
+        paint.strokeWidth = (s * 0.20f).coerceAtLeast(2f)
+        canvas.drawArc(cx - s * 0.92f, cy - s * 0.82f, cx + s * 0.78f, cy + s * 0.82f, 30f, 290f, false, paint)
         paint.style = Paint.Style.FILL
-        arrowHead(canvas, cx + s * 0.15f, cy - s * 0.85f, s * 0.42f, -1.2f)
+        arrowHead(canvas, cx + s * 0.18f, cy - s * 0.82f, s * 0.38f, -1.2f)
         if (one) {
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = s * 0.85f
+            paint.textSize = s * 0.82f
             canvas.drawText("1", cx - s * 0.05f, cy + s * 0.28f, paint)
         }
     }
@@ -173,7 +183,7 @@ internal class Glyph(context: android.content.Context) : View(context) {
     }
 }
 
-/** Small stroke icons for the download form and playlist chrome. */
+/** Crisp geometric stroke icons (uniform ~1.6dp on 24dp grid, rounded caps, optically balanced). */
 internal class Mark(context: android.content.Context, private val kind: String, color: Int) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
@@ -190,66 +200,105 @@ internal class Mark(context: android.content.Context, private val kind: String, 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        paint.strokeWidth = w * 0.08f
+        val minSide = minOf(w, h)
+        if (minSide <= 0f) return
+        val sw = (minSide * 0.075f).coerceAtLeast(1.6f)
+        paint.strokeWidth = sw
         paint.style = Paint.Style.STROKE
         when (kind) {
             "video" -> {
-                canvas.drawRoundRect(w * 0.12f, h * 0.22f, w * 0.88f, h * 0.78f, w * 0.12f, w * 0.12f, paint)
+                canvas.drawRoundRect(w * 0.12f, h * 0.20f, w * 0.88f, h * 0.80f, w * 0.14f, w * 0.14f, paint)
                 paint.style = Paint.Style.FILL
                 val play = Path()
-                play.moveTo(w * 0.40f, h * 0.36f)
+                play.moveTo(w * 0.42f, h * 0.36f)
                 play.lineTo(w * 0.66f, h * 0.50f)
-                play.lineTo(w * 0.40f, h * 0.64f)
+                play.lineTo(w * 0.42f, h * 0.64f)
                 play.close()
                 canvas.drawPath(play, paint)
             }
             "music" -> {
-                canvas.drawCircle(w * 0.34f, h * 0.70f, w * 0.14f, paint)
-                canvas.drawLine(w * 0.48f, h * 0.70f, w * 0.48f, h * 0.24f, paint)
-                canvas.drawLine(w * 0.48f, h * 0.24f, w * 0.74f, h * 0.34f, paint)
+                canvas.drawCircle(w * 0.34f, h * 0.72f, w * 0.13f, paint)
+                canvas.drawLine(w * 0.47f, h * 0.72f, w * 0.47f, h * 0.22f, paint)
+                val flag = Path()
+                flag.moveTo(w * 0.47f, h * 0.22f)
+                flag.lineTo(w * 0.76f, h * 0.31f)
+                flag.lineTo(w * 0.76f, h * 0.44f)
+                canvas.drawPath(flag, paint)
             }
             "image" -> {
-                canvas.drawRoundRect(w * 0.14f, h * 0.20f, w * 0.86f, h * 0.80f, w * 0.08f, w * 0.08f, paint)
-                canvas.drawCircle(w * 0.36f, h * 0.40f, w * 0.07f, paint)
+                canvas.drawRoundRect(w * 0.14f, h * 0.18f, w * 0.86f, h * 0.82f, w * 0.12f, w * 0.12f, paint)
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(w * 0.35f, h * 0.38f, w * 0.065f, paint)
+                paint.style = Paint.Style.STROKE
                 val hill = Path()
-                hill.moveTo(w * 0.22f, h * 0.68f)
-                hill.lineTo(w * 0.42f, h * 0.48f)
-                hill.lineTo(w * 0.56f, h * 0.60f)
-                hill.lineTo(w * 0.68f, h * 0.50f)
-                hill.lineTo(w * 0.80f, h * 0.68f)
+                hill.moveTo(w * 0.20f, h * 0.72f)
+                hill.lineTo(w * 0.42f, h * 0.50f)
+                hill.lineTo(w * 0.56f, h * 0.63f)
+                hill.lineTo(w * 0.69f, h * 0.51f)
+                hill.lineTo(w * 0.82f, h * 0.72f)
                 canvas.drawPath(hill, paint)
             }
             "gif" -> {
-                canvas.drawRoundRect(w * 0.12f, h * 0.22f, w * 0.88f, h * 0.78f, w * 0.10f, w * 0.10f, paint)
+                canvas.drawRoundRect(w * 0.10f, h * 0.22f, w * 0.90f, h * 0.78f, w * 0.12f, w * 0.12f, paint)
                 paint.style = Paint.Style.FILL
                 paint.textAlign = Paint.Align.CENTER
-                paint.textSize = h * 0.28f
+                paint.textSize = h * 0.27f
+                paint.typeface = Typeface.DEFAULT_BOLD
                 canvas.drawText("GIF", w / 2f, h * 0.60f, paint)
             }
             "link" -> {
-                canvas.drawRoundRect(w * 0.16f, h * 0.38f, w * 0.58f, h * 0.74f, w * 0.14f, w * 0.14f, paint)
-                canvas.drawRoundRect(w * 0.42f, h * 0.26f, w * 0.84f, h * 0.62f, w * 0.14f, w * 0.14f, paint)
+                canvas.save()
+                canvas.rotate(-45f, w / 2f, h / 2f)
+                canvas.drawRoundRect(w * 0.14f, h * 0.38f, w * 0.54f, h * 0.62f, h * 0.12f, h * 0.12f, paint)
+                canvas.drawRoundRect(w * 0.46f, h * 0.38f, w * 0.86f, h * 0.62f, h * 0.12f, h * 0.12f, paint)
+                canvas.restore()
             }
             "folder" -> {
                 val folder = Path()
-                folder.moveTo(w * 0.14f, h * 0.34f)
-                folder.lineTo(w * 0.38f, h * 0.34f)
-                folder.lineTo(w * 0.46f, h * 0.44f)
-                folder.lineTo(w * 0.86f, h * 0.44f)
+                folder.moveTo(w * 0.14f, h * 0.28f)
+                folder.lineTo(w * 0.40f, h * 0.28f)
+                folder.lineTo(w * 0.48f, h * 0.38f)
+                folder.lineTo(w * 0.86f, h * 0.38f)
                 folder.lineTo(w * 0.86f, h * 0.78f)
                 folder.lineTo(w * 0.14f, h * 0.78f)
                 folder.close()
                 canvas.drawPath(folder, paint)
             }
             "download" -> {
-                canvas.drawLine(w * 0.50f, h * 0.18f, w * 0.50f, h * 0.62f, paint)
-                canvas.drawLine(w * 0.32f, h * 0.46f, w * 0.50f, h * 0.64f, paint)
-                canvas.drawLine(w * 0.68f, h * 0.46f, w * 0.50f, h * 0.64f, paint)
-                canvas.drawLine(w * 0.22f, h * 0.78f, w * 0.78f, h * 0.78f, paint)
+                canvas.drawLine(w * 0.50f, h * 0.16f, w * 0.50f, h * 0.62f, paint)
+                canvas.drawLine(w * 0.31f, h * 0.45f, w * 0.50f, h * 0.64f, paint)
+                canvas.drawLine(w * 0.69f, h * 0.45f, w * 0.50f, h * 0.64f, paint)
+                val tray = Path()
+                tray.moveTo(w * 0.20f, h * 0.68f)
+                tray.lineTo(w * 0.20f, h * 0.80f)
+                tray.lineTo(w * 0.80f, h * 0.80f)
+                tray.lineTo(w * 0.80f, h * 0.68f)
+                canvas.drawPath(tray, paint)
             }
             "close" -> {
-                canvas.drawLine(w * 0.28f, h * 0.28f, w * 0.72f, h * 0.72f, paint)
-                canvas.drawLine(w * 0.72f, h * 0.28f, w * 0.28f, h * 0.72f, paint)
+                canvas.drawLine(w * 0.26f, h * 0.26f, w * 0.74f, h * 0.74f, paint)
+                canvas.drawLine(w * 0.74f, h * 0.26f, w * 0.26f, h * 0.74f, paint)
+            }
+            "plus" -> {
+                paint.strokeWidth = (minSide * 0.095f).coerceAtLeast(2f)
+                canvas.drawLine(w * 0.50f, h * 0.22f, w * 0.50f, h * 0.78f, paint)
+                canvas.drawLine(w * 0.22f, h * 0.50f, w * 0.78f, h * 0.50f, paint)
+            }
+            "chevron" -> {
+                canvas.drawLine(w * 0.24f, h * 0.38f, w * 0.50f, h * 0.64f, paint)
+                canvas.drawLine(w * 0.50f, h * 0.64f, w * 0.76f, h * 0.38f, paint)
+            }
+            "eq" -> {
+                paint.strokeWidth = (minSide * 0.11f).coerceAtLeast(2f)
+                canvas.drawLine(w * 0.20f, h * 0.68f, w * 0.20f, h * 0.44f, paint)
+                canvas.drawLine(w * 0.40f, h * 0.68f, w * 0.40f, h * 0.24f, paint)
+                canvas.drawLine(w * 0.60f, h * 0.68f, w * 0.60f, h * 0.36f, paint)
+                canvas.drawLine(w * 0.80f, h * 0.68f, w * 0.80f, h * 0.50f, paint)
+            }
+            "back" -> {
+                canvas.drawLine(w * 0.78f, h * 0.50f, w * 0.24f, h * 0.50f, paint)
+                canvas.drawLine(w * 0.48f, h * 0.26f, w * 0.24f, h * 0.50f, paint)
+                canvas.drawLine(w * 0.48f, h * 0.74f, w * 0.24f, h * 0.50f, paint)
             }
             else -> {
                 canvas.drawLine(w * 0.62f, h * 0.22f, w * 0.32f, h * 0.50f, paint)
@@ -258,4 +307,3 @@ internal class Mark(context: android.content.Context, private val kind: String, 
         }
     }
 }
-

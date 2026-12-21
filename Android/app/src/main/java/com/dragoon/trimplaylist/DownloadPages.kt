@@ -122,22 +122,31 @@ internal fun MainActivity.urlPage(): View {
             layoutParams = LinearLayout.LayoutParams(px(20), px(20))
         })
         urlRow.addView(url, LinearLayout.LayoutParams(0, WRAP, 1f))
-        urlRow.addView(Mark(this, "close", BRAND).apply {
-            layoutParams = LinearLayout.LayoutParams(px(36), px(36))
+        val clearBtn = FrameLayout(this).apply {
+            minimumWidth = px(48)
+            minimumHeight = px(48)
             contentDescription = "Clear URL"
             setOnClickListener {
                 url.setText("")
                 draftUrl = ""
                 saveTrim()
             }
-        })
+            addView(Mark(this@urlPage, "close", BRAND), FrameLayout.LayoutParams(px(18), px(18), Gravity.CENTER))
+        }
+        urlRow.addView(clearBtn, LinearLayout.LayoutParams(px(48), px(48)))
         form.addView(urlRow)
+        form.addView(spaceH(12))
+        form.addView(hairline())
+        form.addView(spaceH(4))
         form.addView(caption("Type"))
         form.addView(typeTabs(downloadFormat) {
             downloadFormat = it
             saveTrim()
             show()
         })
+        form.addView(spaceH(12))
+        form.addView(hairline())
+        form.addView(spaceH(4))
         form.addView(caption("Format"))
         val pair = row()
         val formatIcon = when (downloadFormat) {
@@ -169,6 +178,9 @@ internal fun MainActivity.urlPage(): View {
             }
         }
         form.addView(pair)
+        form.addView(spaceH(12))
+        form.addView(hairline())
+        form.addView(spaceH(4))
         form.addView(caption("Save to"))
         val saveRow = row().apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -606,10 +618,10 @@ internal fun MainActivity.saveTrim() {
 internal fun MainActivity.reportDownload(text: String, fraction: Float) {
         runOnUiThread {
             if (downloadCleared) return@runOnUiThread
-            downloadStrip.setBackgroundColor(cardBg())
+            downloadStrip.background = stroked(cardBg(), 12)
             downloadLabel.text = text
-            downloadLabel.setTextColor(soft())
-            downloadTrack.setBackgroundColor(if (dark) Color.rgb(40, 44, 54) else Color.rgb(210, 214, 220))
+            downloadLabel.setTextColor(ink())
+            downloadTrack.background = rounded(if (dark) Color.rgb(36, 40, 50) else Color.rgb(210, 214, 220), 3)
             downloadFill.pivotX = 0f
             downloadFill.scaleX = fraction.coerceIn(0f, 1f)
             placeDownload()

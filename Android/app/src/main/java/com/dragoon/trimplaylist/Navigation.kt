@@ -82,11 +82,11 @@ internal fun MainActivity.pageHead(title: String, menu: () -> Unit): View {
 internal fun MainActivity.buildNav() {
         bottomNav = row().apply {
             gravity = Gravity.CENTER
-            setPadding(px(4), px(4), px(4), px(6))
+            setPadding(px(4), px(6), px(4), px(6))
         }
-        bottomNav.addView(navTab("Playlists", Page.LIST, "list"), LinearLayout.LayoutParams(0, px(62), 1f))
-        bottomNav.addView(navTab("Trim URL", Page.URL, "link"), LinearLayout.LayoutParams(0, px(62), 1f))
-        bottomNav.addView(navTab("Settings", Page.SETTINGS, "gear"), LinearLayout.LayoutParams(0, px(62), 1f))
+        bottomNav.addView(navTab("Playlists", Page.LIST, "list"), LinearLayout.LayoutParams(0, px(60), 1f))
+        bottomNav.addView(navTab("Trim URL", Page.URL, "link"), LinearLayout.LayoutParams(0, px(60), 1f))
+        bottomNav.addView(navTab("Settings", Page.SETTINGS, "gear"), LinearLayout.LayoutParams(0, px(60), 1f))
         paintNav()
     }
 
@@ -98,9 +98,9 @@ internal fun MainActivity.navTab(name: String, page: Page, kind: String) = colum
         addView(NavIcon(this@navTab, kind, soft()).apply {
             layoutParams = LinearLayout.LayoutParams(px(22), px(22))
         })
-        addView(label(name, 12f, soft(), false).apply {
+        addView(label(name, 11.5f, soft(), false).apply {
             gravity = Gravity.CENTER
-            setPadding(0, px(2), 0, 0)
+            setPadding(0, px(3), 0, 0)
         })
         setOnClickListener {
             if (history.lastOrNull() == page && history.size == 1) return@setOnClickListener
@@ -113,7 +113,15 @@ internal fun MainActivity.navTab(name: String, page: Page, kind: String) = colum
     }
 
 internal fun MainActivity.paintNav() {
-        bottomNav.setBackgroundColor(pageBg())
+        val navTop = GradientDrawable().apply {
+            setColor(pageBg())
+        }
+        val layers = android.graphics.drawable.LayerDrawable(arrayOf(
+            GradientDrawable().apply { setColor(dividerColor()) },
+            navTop,
+        ))
+        layers.setLayerInset(1, 0, px(1), 0, 0)
+        bottomNav.background = layers
         val section = when (history.lastOrNull()) {
             Page.URL, Page.EDITOR, Page.SIGNIN -> Page.URL
             Page.SETTINGS, Page.ABOUT -> Page.SETTINGS
@@ -124,7 +132,10 @@ internal fun MainActivity.paintNav() {
             val on = child.tag == section
             val color = if (on) BRAND else soft()
             (child.getChildAt(0) as? NavIcon)?.tint(color)
-            (child.getChildAt(1) as? TextView)?.setTextColor(color)
+            (child.getChildAt(1) as? TextView)?.apply {
+                setTextColor(color)
+                setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+            }
         }
     }
 
@@ -154,35 +165,28 @@ internal fun MainActivity.drop(parent: LinearLayout, captionText: String, option
         parent.addView(spaceH(8))
     }
 
-internal fun MainActivity.hideSoftKeyboard(anchor: View) {
-        currentFocus?.clearFocus()
-        anchor.clearFocus()
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-        imm.hideSoftInputFromWindow(anchor.windowToken, 0)
-    }
-
 internal fun MainActivity.popup(anchor: View, options: List<String>, onPick: (String) -> Unit) {
-        // URL fields keep the keyboard open. Closing it after the popup opens dismisses the
-        // menu immediately (Format looked stuck on MP4 until another dropdown stole focus).
-        hideSoftKeyboard(anchor)
+        if (options.isEmpty()) return
         anchor.post {
-            if (!anchor.isAttachedToWindow) return@post
-            val list = column(0, px(4), 0, px(4)).apply { background = rounded(dialogBg(), 12) }
+            val list = column(px(6), px(6), px(6), px(6))
             options.forEach { option ->
                 list.addView(TextView(this).apply {
                     text = option
                     setTextColor(ink())
-                    textSize = 16f
-                    setPadding(px(14), px(12), px(14), px(12))
-                    isClickable = true
-                    isFocusable = true
+                    textSize = 15f
+                    setPadding(px(12), px(12), px(12), px(12))
+                    minHeight = px(48)
+                    gravity = Gravity.CENTER_VERTICAL
                 })
             }
-            val scroll = ScrollView(this).apply { addView(list) }
-            val width = anchor.width.coerceAtLeast(px(220))
-            val height = px(48 * options.size.coerceAtMost(6)).coerceAtLeast(px(96))
+            val scroll = ScrollView(this).apply {
+                addView(list)
+                isVerticalScrollBarEnabled = true
+            }
+            val width = maxOf(anchor.width, px(220))
+            val height = minOf(px(options.size * 50 + 16), px(340))
             val popup = PopupWindow(scroll, width, height, true)
-            popup.setBackgroundDrawable(rounded(dialogBg(), 12))
+            popup.setBackgroundDrawable(stroked(dialogBg(), 12))
             popup.isOutsideTouchable = true
             popup.isFocusable = true
             popup.inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
@@ -213,22 +217,50 @@ internal class NavIcon(context: android.content.Context, private val kind: Strin
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        paint.strokeWidth = w * 0.09f
+        val minSide = minOf(w, h)
+        if (minSide <= 0f) return
+        paint.strokeWidth = (minSide * 0.075f).coerceAtLeast(1.6f)
+        paint.style = Paint.Style.STROKE
         when (kind) {
             "link" -> {
-                canvas.drawRoundRect(w * 0.18f, h * 0.38f, w * 0.62f, h * 0.78f, w * 0.16f, w * 0.16f, paint)
-                canvas.drawRoundRect(w * 0.38f, h * 0.18f, w * 0.82f, h * 0.58f, w * 0.16f, w * 0.16f, paint)
+                canvas.save()
+                canvas.rotate(-45f, w / 2f, h / 2f)
+                canvas.drawRoundRect(w * 0.14f, h * 0.38f, w * 0.54f, h * 0.62f, h * 0.12f, h * 0.12f, paint)
+                canvas.drawRoundRect(w * 0.46f, h * 0.38f, w * 0.86f, h * 0.62f, h * 0.12f, h * 0.12f, paint)
+                canvas.restore()
             }
             "gear" -> {
-                canvas.drawCircle(w / 2f, h / 2f, w * 0.18f, paint)
-                canvas.drawCircle(w / 2f, h / 2f, w * 0.36f, paint)
+                // Crisp 8-tooth geometric gear icon
+                val cx = w / 2f
+                val cy = h / 2f
+                val rInner = minSide * 0.14f
+                val rRing = minSide * 0.28f
+                val rTooth = minSide * 0.39f
+                canvas.drawCircle(cx, cy, rInner, paint)
+                canvas.drawCircle(cx, cy, rRing, paint)
+                for (i in 0 until 8) {
+                    val angle = Math.toRadians(i * 45.0)
+                    val cos = Math.cos(angle).toFloat()
+                    val sin = Math.sin(angle).toFloat()
+                    canvas.drawLine(
+                        cx + cos * rRing,
+                        cy + sin * rRing,
+                        cx + cos * rTooth,
+                        cy + sin * rTooth,
+                        paint,
+                    )
+                }
             }
             else -> {
-                canvas.drawLine(w * 0.18f, h * 0.30f, w * 0.82f, h * 0.30f, paint)
-                canvas.drawLine(w * 0.18f, h * 0.50f, w * 0.82f, h * 0.50f, paint)
-                canvas.drawLine(w * 0.18f, h * 0.70f, w * 0.82f, h * 0.70f, paint)
+                // Bulleted playlist lines (matching Sharp OLED Polish)
+                val ys = floatArrayOf(h * 0.27f, h * 0.50f, h * 0.73f)
+                for (y in ys) {
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(w * 0.20f, y, minSide * 0.055f, paint)
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawLine(w * 0.36f, y, w * 0.84f, y, paint)
+                }
             }
         }
     }
 }
-

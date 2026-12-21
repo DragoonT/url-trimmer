@@ -478,15 +478,7 @@ internal fun MainActivity.coverArt(): Bitmap {
         val size = 256
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = Color.rgb(58, 58, 58)
-        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
-        paint.color = Color.rgb(24, 24, 24)
-        canvas.drawCircle(size / 2f, size / 2f, size * 0.36f, paint)
-        paint.color = Color.rgb(90, 90, 90)
-        canvas.drawCircle(size / 2f, size / 2f, size * 0.14f, paint)
-        paint.color = Color.rgb(16, 16, 16)
-        canvas.drawCircle(size / 2f, size / 2f, size * 0.04f, paint)
+        drawDefaultDisc(canvas, size.toFloat(), size.toFloat())
         cover = bitmap
         return bitmap
     }

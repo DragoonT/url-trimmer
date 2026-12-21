@@ -904,9 +904,39 @@ object PhoneDownload {
         return named
     }
 
+    private fun ffmpegProcess(context: Context, cmd: List<String>): Process {
+        initEngine(context)
+        val libDirs = LinkedHashSet<String>()
+        val baseDir = File(context.noBackupFilesDir, "youtubedl-android")
+        listOf(
+            File(baseDir, "packages/ffmpeg/usr/lib"),
+            File(baseDir, "packages/python/usr/lib"),
+        ).filter { it.isDirectory }.forEach { libDirs += it.absolutePath }
+        if (baseDir.isDirectory) {
+            baseDir.walkTopDown().maxDepth(6)
+                .filter { it.isDirectory && it.name == "lib" }
+                .forEach { libDirs += it.absolutePath }
+        }
+        val nativeDir = context.applicationInfo.nativeLibraryDir
+        if (!nativeDir.isNullOrBlank()) libDirs += nativeDir
+        val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+        val env = pb.environment()
+        val existing = env["LD_LIBRARY_PATH"].orEmpty()
+        val joined = libDirs.joinToString(":")
+        env["LD_LIBRARY_PATH"] = if (existing.isBlank()) joined else "$joined:$existing"
+        return pb.start()
+    }
+
+    private fun findFfmpeg(context: Context): File? {
+        initEngine(context)
+        val unpacked = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg")
+        if (unpacked.exists() && unpacked.canExecute()) return unpacked
+        val native = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        return if (native.exists()) native else null
+    }
+
     fun exportMedia(context: Context, source: File, savedExt: String, audioQuality: String): File {
-        val ffmpeg = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
-        if (!ffmpeg.exists()) error("This phone cannot convert that download")
+        val ffmpeg = findFfmpeg(context) ?: error("This phone cannot convert that download")
         val target = unique(source.parentFile ?: source, source.nameWithoutExtension, savedExt)
         val cmd = mutableListOf(ffmpeg.absolutePath, "-y", "-hide_banner", "-loglevel", "error", "-i", source.absolutePath)
         if (savedExt in setOf("mp3", "m4a", "ogg", "opus", "flac", "wav", "aac")) {
@@ -930,7 +960,7 @@ object PhoneDownload {
             if (savedExt == "mp4" || savedExt == "mov") cmd += listOf("-movflags", "+faststart")
         }
         cmd += target.absolutePath
-        val process = ProcessBuilder(cmd).redirectErrorStream(true).start()
+        val process = ffmpegProcess(context, cmd)
         val log = process.inputStream.bufferedReader().readText()
         if (process.waitFor() != 0 || !target.exists() || target.length() < 32L) {
             target.delete()
@@ -948,8 +978,7 @@ object PhoneDownload {
         start: Double?,
         end: Double?,
     ): File {
-        val ffmpeg = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
-        if (!ffmpeg.exists()) error("This phone cannot convert that download to an image")
+        val ffmpeg = findFfmpeg(context) ?: error("This phone cannot convert that download to an image")
         val gif = imageType == "gif"
         val ext = if (gif) "gif" else imageType
         val target = unique(source.parentFile ?: source, source.nameWithoutExtension, ext)
@@ -979,7 +1008,7 @@ object PhoneDownload {
             if (imageType == "webp") cmd += listOf("-quality", "80")
         }
         cmd += target.absolutePath
-        val process = ProcessBuilder(cmd).redirectErrorStream(true).start()
+        val process = ffmpegProcess(context, cmd)
         val log = process.inputStream.bufferedReader().readText()
         if (process.waitFor() != 0 || !target.exists() || target.length() < 32L) {
             target.delete()
