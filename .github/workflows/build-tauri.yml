@@ -166,8 +166,25 @@ jobs:
             echo "ANDROID_DEBUG_KEYSTORE is missing, so this build would use a new key and the phone would reject the update."
             exit 1
           fi
+          KS="${{ runner.temp }}/debug.keystore"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE" | tr -d '\r\n ' | base64 -d > "$KS"
           mkdir -p "$HOME/.android"
-          printf '%s' "$ANDROID_DEBUG_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          cp "$KS" "$HOME/.android/debug.keystore"
+          if ! keytool -list -v -keystore "$KS" -storepass android > "$RUNNER_TEMP/keystore-list.txt" 2>&1; then
+            echo "The decoded ANDROID_DEBUG_KEYSTORE could not be opened with store password 'android'."
+            cat "$RUNNER_TEMP/keystore-list.txt"
+            exit 1
+          fi
+          FP=$(grep -m1 -E 'SHA256:' "$RUNNER_TEMP/keystore-list.txt" | sed 's/.*SHA256: *//' | tr -d ' \r')
+          if [ -z "$FP" ]; then
+            echo "Could not read the SHA-256 fingerprint of the decoded keystore."
+            cat "$RUNNER_TEMP/keystore-list.txt"
+            exit 1
+          fi
+          echo "Keystore SHA-256: $FP"
+          grep -E 'Alias name|Valid from' "$RUNNER_TEMP/keystore-list.txt" || true
+          echo "ANDROID_DEBUG_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+          echo "KEYSTORE_SHA256=$FP" >> "$GITHUB_ENV"
 
       - name: Build the Android APK
         working-directory: Android
@@ -177,6 +194,21 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0" >/dev/null
           echo "sdk.dir=$SDK" > local.properties
           gradle :app:assembleDebug --no-daemon
+
+      - name: Check the APK is signed with the release keystore
+        run: |
+          APK=Android/app/build/outputs/apk/debug/app-debug.apk
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner | sort | tail -n 1)
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apk-certs.txt"
+          APK_FP=$(grep -m1 -E 'SHA-256 digest:' "$RUNNER_TEMP/apk-certs.txt" | sed 's/.*SHA-256 digest: *//' | tr -d ' \r' | tr 'a-f' 'A-F' | sed 's/\(..\)/\1:/g; s/:$//')
+          echo "APK SHA-256:      $APK_FP"
+          echo "Keystore SHA-256: $KEYSTORE_SHA256"
+          if [ -z "$APK_FP" ] || [ "$APK_FP" != "$KEYSTORE_SHA256" ]; then
+            echo "The APK was not signed with the ANDROID_DEBUG_KEYSTORE secret."
+            exit 1
+          fi
+          echo "APK signing certificate matches the release keystore."
 
       - name: Name the APK
         run: |

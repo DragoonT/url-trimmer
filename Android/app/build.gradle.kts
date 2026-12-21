@@ -25,6 +25,25 @@ android {
         }
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // CI writes the release debug keystore and points here, so every published APK keeps the same signing key.
+            val ciKeystore = System.getenv("ANDROID_DEBUG_KEYSTORE_PATH")
+            if (!ciKeystore.isNullOrBlank()) {
+                storeFile = file(ciKeystore)
+                storePassword = System.getenv("ANDROID_DEBUG_STORE_PASS") ?: "android"
+                keyAlias = System.getenv("ANDROID_DEBUG_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("ANDROID_DEBUG_KEY_PASS") ?: "android"
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
