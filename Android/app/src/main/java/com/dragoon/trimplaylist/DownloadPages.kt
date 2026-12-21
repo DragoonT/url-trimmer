@@ -181,9 +181,6 @@ internal fun MainActivity.urlPage(): View {
         })
         saveRow.addView(label("Download/TrimPlaylist", 15f, ink(), false))
         form.addView(saveRow)
-        val extrasAt = form.childCount
-        val extrasGap = spaceH(12)
-        form.addView(extrasGap)
         form.addView(caption("Download type"))
         form.addView(segmented(listOf("Single video", "Playlist"), downloadType) {
             downloadType = it
@@ -258,11 +255,6 @@ internal fun MainActivity.urlPage(): View {
             if (!urlScrollHold) urlScrollY = y
         }
         scroll.post {
-            if (!picking) {
-                val anchor = form.getChildAt(extrasAt - 1)
-                val gap = (scroll.height - anchor.bottom + px(36)).coerceAtLeast(px(12))
-                extrasGap.layoutParams = LinearLayout.LayoutParams(1, gap)
-            }
             if (keepScroll > 0) scroll.scrollTo(0, keepScroll)
             scroll.post {
                 if (keepScroll > 0) scroll.scrollTo(0, keepScroll)

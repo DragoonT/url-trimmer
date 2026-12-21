@@ -130,8 +130,8 @@ internal fun MainActivity.detailPage(): View {
         top.addView(ghost("⋮") { playlistMenu(library.selected) }.apply { contentDescription = "Playlist menu" })
         root.addView(top)
         val coverTrack = playlist.tracks.getOrNull(library.currentTrack) ?: playlist.tracks.firstOrNull()
-        root.addView(artView(coverTrack, px(168), px(168)).apply {
-            layoutParams = LinearLayout.LayoutParams(px(168), px(168)).apply {
+        root.addView(artView(coverTrack, px(196), px(196)).apply {
+            layoutParams = LinearLayout.LayoutParams(px(196), px(196)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 topMargin = px(8)
             }
