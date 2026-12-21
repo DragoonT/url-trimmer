@@ -158,6 +158,17 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Use the same Android signing key as earlier releases
+        env:
+          ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$ANDROID_DEBUG_KEYSTORE" ]; then
+            echo "ANDROID_DEBUG_KEYSTORE is missing, so this build would use a new key and the phone would reject the update."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+
       - name: Build the Android APK
         working-directory: Android
         run: |
