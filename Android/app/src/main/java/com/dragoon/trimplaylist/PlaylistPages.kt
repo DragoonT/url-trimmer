@@ -68,7 +68,7 @@ import org.json.JSONObject
 internal fun MainActivity.listPage(): View {
         val root = FrameLayout(this).apply { setBackgroundColor(pageBg()) }
         val page = column(px(16), px(12), px(16), px(8)).apply { setBackgroundColor(pageBg()) }
-        page.addView(titleBar("Trim Playlist"))
+        page.addView(pageHead("Trim Playlist") { createPlaylist() })
         val scroll = ScrollView(this)
         val list = column(0, px(4), 0, px(88))
         if (library.playlists.isEmpty()) list.addView(muted("No playlists yet. Tap New playlist to make one."))
@@ -81,6 +81,10 @@ internal fun MainActivity.listPage(): View {
                     library.save()
                     open(Page.DETAIL)
                 }
+                setOnLongClickListener {
+                    playlistMenu(index)
+                    true
+                }
             }
             val cover = playlist.tracks.firstOrNull()
             row.addView(artView(cover, px(48), px(48)))
@@ -88,9 +92,6 @@ internal fun MainActivity.listPage(): View {
             text.addView(label(playlist.name, 16f, ink(), true))
             text.addView(muted("${playlist.tracks.size} song${if (playlist.tracks.size == 1) "" else "s"}"))
             row.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
-            row.addView(ghost("⋮") {
-                playlistMenu(index)
-            }.apply { contentDescription = "Playlist menu" })
             list.addView(row)
             if (index != library.playlists.lastIndex) list.addView(hairline())
         }
@@ -118,7 +119,10 @@ internal fun MainActivity.detailPage(): View {
         val playlist = library.current()
         val root = column(px(16), px(8), px(16), px(8)).apply { setBackgroundColor(pageBg()) }
         val top = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(ghost("←") { handleBack() }.apply { contentDescription = "Back" })
+        top.addView(ghost("←") { handleBack() }.apply {
+            contentDescription = "Back"
+            setTextColor(BRAND)
+        })
         top.addView(label(playlist.name, 18f, ink(), true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
@@ -141,22 +145,28 @@ internal fun MainActivity.detailPage(): View {
             setPadding(0, px(4), 0, px(12))
         })
         val actions = row()
-        val play = solid("Play") {
-            if (playlist.tracks.isEmpty()) {
-                toast("Add a song first")
-            } else {
-                val start = if (library.currentTrack in playlist.tracks.indices) library.currentTrack else 0
-                val seek = if (start == library.currentTrack) engine.position().coerceAtLeast(0) else 0
-                play(start, seek)
-            }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, px(48), 1f)
-        }
-        val shuffle = TextView(this).apply {
-            text = "Shuffle"
+        val play = row().apply {
             gravity = Gravity.CENTER
-            setTextColor(ink())
-            textSize = 16f
+            background = rounded(BRAND, 12)
+            contentDescription = "Play"
+            setOnClickListener {
+                if (playlist.tracks.isEmpty()) {
+                    toast("Add a song first")
+                } else {
+                    val start = if (library.currentTrack in playlist.tracks.indices) library.currentTrack else 0
+                    val seek = if (start == library.currentTrack) engine.position().coerceAtLeast(0) else 0
+                    play(start, seek)
+                }
+            }
+        }
+        play.addView(Glyph(this).apply {
+            kind = "play"
+            markColor = Color.WHITE
+            layoutParams = LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(8) }
+        })
+        play.addView(label("Play", 16f, Color.WHITE, true))
+        val shuffle = row().apply {
+            gravity = Gravity.CENTER
             background = stroked(Color.TRANSPARENT, 12)
             contentDescription = "Shuffle"
             setOnClickListener {
@@ -166,22 +176,19 @@ internal fun MainActivity.detailPage(): View {
                 show()
             }
         }
-        actions.addView(play)
+        shuffle.addView(Glyph(this).apply {
+            kind = "shuffle"
+            markColor = ink()
+            layoutParams = LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(8) }
+        })
+        shuffle.addView(label("Shuffle", 16f, ink(), false))
+        actions.addView(play, LinearLayout.LayoutParams(0, px(48), 1f))
         actions.addView(space(8))
         actions.addView(shuffle, LinearLayout.LayoutParams(0, px(48), 1f))
         root.addView(actions)
-        val addRow = row().apply { setPadding(0, px(8), 0, 0) }
-        addRow.addView(ghost("Add files") { pickMedia() })
-        addRow.addView(ghost("Add download") { addDownload() })
-        addRow.addView(ghost("Online") {
-            onlineChoices.clear()
-            onlinePicked.clear()
-            open(Page.ONLINE)
-        })
-        root.addView(addRow)
         val scroll = ScrollView(this)
         val songs = column(0, px(12), 0, px(8))
-        if (playlist.tracks.isEmpty()) songs.addView(muted("No songs yet. Add files, a download, or an online song."))
+        if (playlist.tracks.isEmpty()) songs.addView(muted("No songs yet. Use the menu to add files, a download, or an online song."))
         playlist.tracks.forEachIndexed { index, track ->
             songs.addView(trackRow(index, track, songs, scroll, selectedBg()))
         }
@@ -364,6 +371,17 @@ internal fun MainActivity.trackRow(index: Int, track: Track, songs: LinearLayout
                 val seek = if (at == library.currentTrack) engine.position().coerceAtLeast(0) else 0
                 play(at, seek)
             }
+            setOnLongClickListener {
+                val at = songs.indexOfChild(this).coerceAtLeast(0)
+                appConfirm(
+                    title = "Remove this song?",
+                    message = track.title,
+                    confirmLabel = "Remove",
+                    cancelLabel = "Cancel",
+                    onConfirm = { removeTrack(at) },
+                )
+                true
+            }
         }
         row.addView(artView(track, px(46), px(46)))
         val info = column(px(10), 0, 0, 0)
@@ -373,11 +391,13 @@ internal fun MainActivity.trackRow(index: Int, track: Track, songs: LinearLayout
         val duration = track.durationMs.takeIf { it > 0 } ?: metaCache[track.uri]?.durationMs ?: 0
         if (duration > 0) row.addView(muted(formatTime(duration)).apply { setPadding(px(6), 0, px(4), 0) })
         val volChip = TextView(this).apply {
-            text = String.format("×%.1f", track.volume)
+            text = if (track.volume > 1.01f || track.volume < 0.99f) String.format("×%.1f", track.volume) else "Vol."
             setTextColor(if (track.volume > 1.01f || track.volume < 0.99f) ink() else soft())
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(px(6), px(10), px(2), px(10))
+            background = stroked(Color.TRANSPARENT, 8)
+            setPadding(px(8), px(4), px(8), px(4))
+            contentDescription = "Track volume"
             setOnClickListener {
                 if (index == library.currentTrack && engine.ready) {
                     engine.trackGain = track.volume
@@ -387,26 +407,6 @@ internal fun MainActivity.trackRow(index: Int, track: Track, songs: LinearLayout
             }
         }
         row.addView(volChip)
-        row.addView(TextView(this).apply {
-            text = "×"
-            setTextColor(soft())
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setPadding(px(8), px(8), px(4), px(8))
-            minWidth = px(48)
-            minHeight = px(48)
-            contentDescription = "Remove"
-            setOnClickListener {
-                val at = songs.indexOfChild(row)
-                appConfirm(
-                    title = "Remove this song?",
-                    message = track.title,
-                    confirmLabel = "Remove",
-                    cancelLabel = "Cancel",
-                    onConfirm = { removeTrack(at) },
-                )
-            }
-        })
         row.addView(TextView(this).apply {
             this.text = "≡"
             setTextColor(ink())

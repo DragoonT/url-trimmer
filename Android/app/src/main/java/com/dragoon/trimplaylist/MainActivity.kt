@@ -139,6 +139,8 @@ class MainActivity : Activity() {
     internal var draftStart = ""
     internal var draftEnd = ""
     internal var draftVolume = "1"
+    internal var urlScrollY = 0
+    internal var urlScrollHold = false
     internal var playbackQuality = "Source"
     internal var chosenHeight = 0
     internal var playerQuality: TextView? = null
@@ -537,6 +539,11 @@ class MainActivity : Activity() {
         motion = 0
         closingSheet = false
         body.addView(pageView, FrameLayout.LayoutParams(MATCH, MATCH))
+        pageView.isFocusableInTouchMode = true
+        pageView.post {
+            pageView.clearFocus()
+            if (page != Page.URL && page != Page.ONLINE && page != Page.EDITOR) pageView.requestFocus()
+        }
         if (previous == null || direction == 0) {
             if (previous != null) body.removeView(previous)
         } else if (direction > 0 && (page == Page.PLAYER || page == Page.QUEUE)) {

@@ -173,3 +173,89 @@ internal class Glyph(context: android.content.Context) : View(context) {
     }
 }
 
+/** Small stroke icons for the download form and playlist chrome. */
+internal class Mark(context: android.content.Context, private val kind: String, color: Int) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    fun tint(color: Int) {
+        paint.color = color
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        paint.strokeWidth = w * 0.08f
+        paint.style = Paint.Style.STROKE
+        when (kind) {
+            "video" -> {
+                canvas.drawRoundRect(w * 0.12f, h * 0.22f, w * 0.88f, h * 0.78f, w * 0.12f, w * 0.12f, paint)
+                paint.style = Paint.Style.FILL
+                val play = Path()
+                play.moveTo(w * 0.40f, h * 0.36f)
+                play.lineTo(w * 0.66f, h * 0.50f)
+                play.lineTo(w * 0.40f, h * 0.64f)
+                play.close()
+                canvas.drawPath(play, paint)
+            }
+            "music" -> {
+                canvas.drawCircle(w * 0.34f, h * 0.70f, w * 0.14f, paint)
+                canvas.drawLine(w * 0.48f, h * 0.70f, w * 0.48f, h * 0.24f, paint)
+                canvas.drawLine(w * 0.48f, h * 0.24f, w * 0.74f, h * 0.34f, paint)
+            }
+            "image" -> {
+                canvas.drawRoundRect(w * 0.14f, h * 0.20f, w * 0.86f, h * 0.80f, w * 0.08f, w * 0.08f, paint)
+                canvas.drawCircle(w * 0.36f, h * 0.40f, w * 0.07f, paint)
+                val hill = Path()
+                hill.moveTo(w * 0.22f, h * 0.68f)
+                hill.lineTo(w * 0.42f, h * 0.48f)
+                hill.lineTo(w * 0.56f, h * 0.60f)
+                hill.lineTo(w * 0.68f, h * 0.50f)
+                hill.lineTo(w * 0.80f, h * 0.68f)
+                canvas.drawPath(hill, paint)
+            }
+            "gif" -> {
+                canvas.drawRoundRect(w * 0.12f, h * 0.22f, w * 0.88f, h * 0.78f, w * 0.10f, w * 0.10f, paint)
+                paint.style = Paint.Style.FILL
+                paint.textAlign = Paint.Align.CENTER
+                paint.textSize = h * 0.28f
+                canvas.drawText("GIF", w / 2f, h * 0.60f, paint)
+            }
+            "link" -> {
+                canvas.drawRoundRect(w * 0.16f, h * 0.38f, w * 0.58f, h * 0.74f, w * 0.14f, w * 0.14f, paint)
+                canvas.drawRoundRect(w * 0.42f, h * 0.26f, w * 0.84f, h * 0.62f, w * 0.14f, w * 0.14f, paint)
+            }
+            "folder" -> {
+                val folder = Path()
+                folder.moveTo(w * 0.14f, h * 0.34f)
+                folder.lineTo(w * 0.38f, h * 0.34f)
+                folder.lineTo(w * 0.46f, h * 0.44f)
+                folder.lineTo(w * 0.86f, h * 0.44f)
+                folder.lineTo(w * 0.86f, h * 0.78f)
+                folder.lineTo(w * 0.14f, h * 0.78f)
+                folder.close()
+                canvas.drawPath(folder, paint)
+            }
+            "download" -> {
+                canvas.drawLine(w * 0.50f, h * 0.18f, w * 0.50f, h * 0.62f, paint)
+                canvas.drawLine(w * 0.32f, h * 0.46f, w * 0.50f, h * 0.64f, paint)
+                canvas.drawLine(w * 0.68f, h * 0.46f, w * 0.50f, h * 0.64f, paint)
+                canvas.drawLine(w * 0.22f, h * 0.78f, w * 0.78f, h * 0.78f, paint)
+            }
+            "close" -> {
+                canvas.drawLine(w * 0.28f, h * 0.28f, w * 0.72f, h * 0.72f, paint)
+                canvas.drawLine(w * 0.72f, h * 0.28f, w * 0.28f, h * 0.72f, paint)
+            }
+            else -> {
+                canvas.drawLine(w * 0.62f, h * 0.22f, w * 0.32f, h * 0.50f, paint)
+                canvas.drawLine(w * 0.32f, h * 0.50f, w * 0.62f, h * 0.78f, paint)
+            }
+        }
+    }
+}
+

@@ -548,8 +548,12 @@ internal fun MainActivity.segmented(options: List<String>, selected: Int, onPick
                 text = name
                 gravity = Gravity.CENTER
                 textSize = 14f
-                setTextColor(if (on) Color.WHITE else soft())
-                background = if (on) rounded(BRAND, 10) else null
+                setTextColor(if (on) BRAND else soft())
+                background = if (on) GradientDrawable().apply {
+                    setColor(fieldBg())
+                    cornerRadius = px(10).toFloat()
+                    setStroke(px(2), BRAND)
+                } else null
                 minHeight = px(48)
                 contentDescription = name
                 setOnClickListener { if (!on) onPick(index) }
@@ -558,19 +562,71 @@ internal fun MainActivity.segmented(options: List<String>, selected: Int, onPick
         return box
     }
 
-internal fun MainActivity.choiceBox(options: List<String>, selected: Int, onPick: (Int) -> Unit): TextView {
+internal fun MainActivity.choiceBox(options: List<String>, selected: Int, icon: String = "", onPick: (Int) -> Unit): View {
         val current = options.getOrElse(selected) { options.first() }
-        return TextView(this).apply {
-            text = "$current   ▾"
-            setTextColor(ink())
-            textSize = 15f
+        val box = row().apply {
             gravity = Gravity.CENTER_VERTICAL
             background = stroked(fieldBg(), 12)
-            setPadding(px(12), px(12), px(12), px(12))
-            minHeight = px(48)
+            setPadding(px(12), px(10), px(12), px(10))
+            minimumHeight = px(52)
             contentDescription = current
-            setOnClickListener { popup(this, options) { choice -> onPick(options.indexOf(choice)) } }
         }
+        if (icon.isNotBlank()) {
+            box.addView(Mark(this, icon, soft()).apply {
+                layoutParams = LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(8) }
+            })
+        }
+        box.addView(label(current, 15f, ink(), false), LinearLayout.LayoutParams(0, WRAP, 1f))
+        box.addView(label("▾", 14f, soft(), false))
+        box.setOnClickListener { popup(box, options) { choice -> onPick(options.indexOf(choice)) } }
+        return box
+    }
+
+internal fun MainActivity.typeTabs(selected: Int, onPick: (Int) -> Unit): LinearLayout {
+        val names = listOf("Video", "Music", "Image", "GIF")
+        val icons = listOf("video", "music", "image", "gif")
+        val box = row().apply {
+            background = stroked(fieldBg(), 12)
+            setPadding(px(4), px(4), px(4), px(4))
+        }
+        names.forEachIndexed { index, name ->
+            val on = index == selected
+            val tab = column(0, px(8), 0, px(8)).apply {
+                gravity = Gravity.CENTER
+                background = if (on) GradientDrawable().apply {
+                    setColor(fieldBg())
+                    cornerRadius = px(10).toFloat()
+                    setStroke(px(2), BRAND)
+                } else null
+                contentDescription = name
+                setOnClickListener { if (!on) onPick(index) }
+            }
+            tab.addView(Mark(this, icons[index], if (on) BRAND else soft()).apply {
+                layoutParams = LinearLayout.LayoutParams(px(22), px(22))
+            })
+            tab.addView(label(name, 12f, if (on) BRAND else soft(), false).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, px(4), 0, 0)
+            })
+            box.addView(tab, LinearLayout.LayoutParams(0, px(68), 1f))
+        }
+        return box
+    }
+
+internal fun MainActivity.downloadButton(value: String, action: () -> Unit): View {
+        val button = row().apply {
+            gravity = Gravity.CENTER
+            background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(BRAND, 12), rounded(Color.WHITE, 12))
+            minimumHeight = px(52)
+            contentDescription = value
+            setPadding(px(16), px(12), px(16), px(12))
+            setOnClickListener { action() }
+        }
+        button.addView(label(value, 16f, Color.WHITE, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        button.addView(Mark(this, "download", Color.WHITE).apply {
+            layoutParams = LinearLayout.LayoutParams(px(22), px(22))
+        })
+        return button
     }
 
 internal fun MainActivity.pageBg() = if (dark) Color.BLACK else Color.rgb(244, 245, 247)

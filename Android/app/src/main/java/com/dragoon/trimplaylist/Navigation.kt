@@ -72,6 +72,13 @@ internal fun MainActivity.titleBar(title: String): View {
         }
     }
 
+internal fun MainActivity.pageHead(title: String, menu: () -> Unit): View {
+        val bar = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(titleBar(title), LinearLayout.LayoutParams(0, WRAP, 1f))
+        bar.addView(ghost("⋮", menu).apply { contentDescription = "Menu" })
+        return bar
+    }
+
 internal fun MainActivity.buildNav() {
         bottomNav = row().apply {
             gravity = Gravity.CENTER
@@ -97,6 +104,7 @@ internal fun MainActivity.navTab(name: String, page: Page, kind: String) = colum
         })
         setOnClickListener {
             if (history.lastOrNull() == page && history.size == 1) return@setOnClickListener
+            if (page == Page.URL) urlScrollY = 0
             history.clear()
             history.add(page)
             motion = 0
@@ -141,7 +149,7 @@ internal fun MainActivity.applyBars() {
 
 internal fun MainActivity.drop(parent: LinearLayout, captionText: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
         parent.addView(caption(captionText))
-        val box = choiceBox(options, selected, onPick)
+        val box = choiceBox(options, selected) { onPick(it) }
         parent.addView(box)
         parent.addView(spaceH(8))
     }

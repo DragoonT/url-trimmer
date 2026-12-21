@@ -234,16 +234,15 @@ internal fun MainActivity.refreshMini() {
         miniWrap.setPadding(px(12), px(4), px(12), px(6))
         bar.addView(artView(track, px(42), px(42)))
         val text = column(px(10), 0, 0, 0)
-        miniTitle = label(track.title, 14f, ink(), false)
+        miniTitle = label(track.title, 14f, ink(), true)
         text.addView(miniTitle)
-        text.addView(lineView(track))
+        val duration = track.durationMs.takeIf { it > 0 } ?: metaCache[track.uri]?.durationMs ?: 0
+        text.addView(muted(if (duration > 0) formatTime(duration) else trackLine(track)))
         bar.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
-        bar.addView(iconButton("prev", false, false) { step(-1) }.apply { layoutParams = LinearLayout.LayoutParams(px(48), px(48)) })
-        miniPlay = iconButton(if (engine.playing()) "pause" else "play", false, false) { togglePlay() }.apply {
-            layoutParams = LinearLayout.LayoutParams(px(48), px(48))
+        miniPlay = iconButton(if (engine.playing()) "pause" else "play", true, false) { togglePlay() }.apply {
+            layoutParams = LinearLayout.LayoutParams(px(40), px(40))
         }
         bar.addView(miniPlay)
-        bar.addView(iconButton("next", false, false) { step(1) }.apply { layoutParams = LinearLayout.LayoutParams(px(48), px(48)) })
         miniWrap.addView(bar)
     }
 
