@@ -935,6 +935,20 @@ object PhoneDownload {
         return if (native.exists()) native else null
     }
 
+    fun namedCopy(source: File, title: String): File {
+        val dir = source.parentFile ?: return source
+        val ext = source.extension.ifBlank { "bin" }
+        val target = unique(dir, title, ext)
+        val wanted = target.nameWithoutExtension
+        if (source.nameWithoutExtension == wanted) return source
+        val dest = target
+        if (!source.renameTo(dest)) {
+            source.copyTo(dest, overwrite = true)
+            source.delete()
+        }
+        return dest
+    }
+
     fun exportMedia(context: Context, source: File, savedExt: String, audioQuality: String): File {
         val ffmpeg = findFfmpeg(context) ?: error("This phone cannot convert that download")
         val target = unique(source.parentFile ?: source, source.nameWithoutExtension, savedExt)
@@ -1019,7 +1033,11 @@ object PhoneDownload {
     }
 
     private fun unique(dir: File, title: String, ext: String): File {
-        val clean = title.replace(Regex("""[\\/:*?"<>|]"""), " ").trim().take(80).ifBlank { "track" }
+        val stripped = title.replace(Regex("""[\\/:*?"<>|]"""), " ").trim()
+        val known = setOf("mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "webm", "mp4", "m4v", "mkv", "mov", "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff", "gif")
+        val dot = stripped.lastIndexOf('.')
+        val withoutExt = if (dot > 0 && stripped.substring(dot + 1).lowercase() in known) stripped.substring(0, dot) else stripped
+        val clean = withoutExt.trim().take(80).ifBlank { "track" }
         var file = File(dir, "$clean.$ext")
         var n = 2
         while (file.exists()) {

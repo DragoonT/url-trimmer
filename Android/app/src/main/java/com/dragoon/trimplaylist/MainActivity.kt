@@ -132,6 +132,7 @@ class MainActivity : Activity() {
     internal var downloadAudioType = 0
     internal var downloadPictureQuality = 0
     internal var downloadAuth = 2
+    internal var downloadThumb = false
     internal var downloadPlatform = 0
     internal var cookieName = ""
     internal var draftUrl = ""
@@ -203,6 +204,7 @@ class MainActivity : Activity() {
         downloadAudioType = prefs.getInt("trim-audio-type", 0)
         downloadPictureQuality = prefs.getInt("trim-picture-quality", 0)
         downloadAuth = prefs.getInt("trim-auth", 2)
+        downloadThumb = prefs.getBoolean("trim-thumb", false)
         downloadPlatform = prefs.getInt("trim-platform", 0)
         cookieName = prefs.getString("trim-cookie", "") ?: ""
         draftUrl = prefs.getString("trim-url", "") ?: ""

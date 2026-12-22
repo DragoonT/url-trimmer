@@ -104,14 +104,23 @@ internal fun MainActivity.publishToTrimPlaylist(source: File): Pair<Uri, String>
         val name = source.name
         val mime = when (source.extension.lowercase()) {
             "mp3" -> "audio/mpeg"
-            "m4a", "aac" -> "audio/mp4"
+            "m4a" -> "audio/mp4"
+            "aac" -> "audio/aac"
+            "ogg", "oga" -> "audio/ogg"
+            "opus" -> "audio/opus"
+            "flac" -> "audio/flac"
+            "wav" -> "audio/wav"
             "jpg", "jpeg" -> "image/jpeg"
             "png" -> "image/png"
             "webp" -> "image/webp"
+            "bmp" -> "image/bmp"
+            "tif", "tiff" -> "image/tiff"
+            "gif" -> "image/gif"
             "webm" -> if (Library.looksLikeVideo(name)) "video/webm" else "audio/webm"
             "mkv" -> "video/x-matroska"
             "mov" -> "video/quicktime"
-            else -> if (Library.looksLikeVideo(name)) "video/mp4" else "audio/mp4"
+            "mp4", "m4v" -> "video/mp4"
+            else -> "application/octet-stream"
         }
         if (Build.VERSION.SDK_INT >= 29) {
             val values = android.content.ContentValues().apply {
@@ -127,6 +136,15 @@ internal fun MainActivity.publishToTrimPlaylist(source: File): Pair<Uri, String>
             values.clear()
             values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
             contentResolver.update(uri, values, null, null)
+            // A mismatched type makes MediaStore append its own ending, so song.ogg becomes song.ogg.m4a.
+            val stored = contentResolver.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+            if (!stored.isNullOrBlank() && stored != name) {
+                contentResolver.update(uri, android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                }, null, null)
+            }
             source.delete()
             return uri to "Download/TrimPlaylist/$name"
         }

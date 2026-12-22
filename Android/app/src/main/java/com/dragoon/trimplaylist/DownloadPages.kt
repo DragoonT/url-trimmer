@@ -193,6 +193,7 @@ internal fun MainActivity.urlPage(): View {
         })
         saveRow.addView(label("Download/TrimPlaylist", 15f, ink(), false))
         form.addView(saveRow)
+        form.addView(thumbCheck())
         form.addView(caption("Download type"))
         form.addView(segmented(listOf("Single video", "Playlist"), downloadType) {
             downloadType = it
@@ -214,9 +215,12 @@ internal fun MainActivity.urlPage(): View {
         val name = field("Use original title").remember(draftName) { draftName = it }
         val start = field("0:00").remember(draftStart) { draftStart = it }
         val end = field("3:30").remember(draftEnd) { draftEnd = it }
-        if (downloadType == 0 && downloadMode == 1) {
+        if (downloadType == 0) {
             form.addView(caption("Filename (optional)"))
             form.addView(name)
+            form.addView(muted("Leave this empty to keep the name from the link."))
+        }
+        if (downloadType == 0 && downloadMode == 1) {
             form.addView(caption("Start"))
             form.addView(start)
             form.addView(caption("End"))
@@ -605,6 +609,7 @@ internal fun MainActivity.saveTrim() {
             .putInt("trim-audio-type", downloadAudioType)
             .putInt("trim-picture-quality", downloadPictureQuality)
             .putInt("trim-auth", downloadAuth)
+            .putBoolean("trim-thumb", downloadThumb)
             .putInt("trim-platform", downloadPlatform)
             .putString("trim-cookie", cookieName)
             .putString("trim-url", draftUrl)
@@ -723,8 +728,13 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
                         file = PhoneDownload.exportMedia(applicationContext, file, saveType, audioQuality)
                     }
                     reportDownload("Saving ${item.title} · $place", 0.99f)
-                    val title = item.title.substringBefore(" · ").ifBlank { file.nameWithoutExtension }
-                    val savedThumb = saveDownloadThumb(title, item.thumbUrl)
+                    val chosenName = if (items.size == 1) trimName.trim() else ""
+                    val title = chosenName.ifBlank { item.title.substringBefore(" · ") }.ifBlank { file.nameWithoutExtension }
+                    if (chosenName.isNotBlank()) {
+                        val renamed = PhoneDownload.namedCopy(file, title)
+                        if (renamed.absolutePath != file.absolutePath) file = renamed
+                    }
+                    val savedThumb = if (downloadThumb) saveDownloadThumb(title, item.thumbUrl) else ""
                     val (uri, path) = publishToTrimPlaylist(file)
                     val local = Track(
                         title = title,
@@ -733,7 +743,7 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
                         video = !picture && (item.video || Library.looksLikeVideo(file.name)),
                         artist = item.artist,
                         durationMs = item.durationMs,
-                        thumb = savedThumb.ifBlank { item.thumbUrl },
+                        thumb = if (downloadThumb) savedThumb.ifBlank { item.thumbUrl } else "",
                     )
                     saved += local to path
                     reportDownload("Saved $path", 1f)
@@ -763,6 +773,27 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
                 downloadBusy = false
             }
         }.start()
+    }
+
+internal fun MainActivity.thumbCheck(): View {
+        val box = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, px(10), 0, px(4))
+            contentDescription = "Save thumbnail"
+            setOnClickListener {
+                downloadThumb = !downloadThumb
+                saveTrim()
+                show()
+            }
+        }
+        box.addView(label(if (downloadThumb) "✓" else "○", 18f, if (downloadThumb) BRAND else soft(), true).apply {
+            setPadding(0, 0, px(10), 0)
+        })
+        val text = column(0, 0, 0, 0)
+        text.addView(label("Save thumbnail", 15f, ink(), false))
+        text.addView(muted(if (downloadThumb) "The cover image is saved with the file." else "Off. The cover image is not downloaded."))
+        box.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
+        return box
     }
 
 internal fun MainActivity.saveDownloadThumb(title: String, thumbUrl: String): String {
