@@ -562,20 +562,32 @@ internal fun MainActivity.segmented(options: List<String>, selected: Int, onPick
             background = stroked(fieldBg(), 12)
             setPadding(px(4), px(4), px(4), px(4))
         }
+        var current = selected
+        fun paint() {
+            for (index in 0 until box.childCount) {
+                val child = box.getChildAt(index) as TextView
+                val on = index == current
+                child.setTextColor(if (on) Color.WHITE else soft())
+                child.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+                child.background = if (on) rounded(BRAND, 9) else null
+            }
+        }
         options.forEachIndexed { index, name ->
-            val on = index == selected
             box.addView(TextView(this).apply {
                 text = name
                 gravity = Gravity.CENTER
                 textSize = 14f
-                setTextColor(if (on) Color.WHITE else soft())
-                setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
-                background = if (on) rounded(BRAND, 9) else null
                 minHeight = px(48)
                 contentDescription = name
-                setOnClickListener { if (!on) onPick(index) }
+                setOnClickListener {
+                    if (index == current) return@setOnClickListener
+                    current = index
+                    paint()
+                    onPick(index)
+                }
             }, LinearLayout.LayoutParams(0, px(48), 1f))
         }
+        paint()
         return box
     }
 
@@ -593,11 +605,18 @@ internal fun MainActivity.choiceBox(options: List<String>, selected: Int, icon: 
                 layoutParams = LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(8) }
             })
         }
-        box.addView(label(current, 15f, ink(), false), LinearLayout.LayoutParams(0, WRAP, 1f))
+        val title = label(current, 15f, ink(), false)
+        box.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
         box.addView(Mark(this, "chevron", soft()).apply {
             layoutParams = LinearLayout.LayoutParams(px(16), px(16)).apply { marginStart = px(6) }
         })
-        box.setOnClickListener { popup(box, options) { choice -> onPick(options.indexOf(choice)) } }
+        box.setOnClickListener {
+            popup(box, options) { choice ->
+                title.text = choice
+                box.contentDescription = choice
+                onPick(options.indexOf(choice))
+            }
+        }
         return box
     }
 
@@ -608,23 +627,39 @@ internal fun MainActivity.typeTabs(selected: Int, onPick: (Int) -> Unit): Linear
             background = stroked(fieldBg(), 12)
             setPadding(px(3), px(3), px(3), px(3))
         }
+        var current = selected
+        fun paint() {
+            for (index in 0 until box.childCount) {
+                val tab = box.getChildAt(index) as LinearLayout
+                val on = index == current
+                tab.background = if (on) rounded(BRAND, 9) else null
+                (tab.getChildAt(0) as Mark).tint(if (on) Color.WHITE else soft())
+                val caption = tab.getChildAt(1) as TextView
+                caption.setTextColor(if (on) Color.WHITE else soft())
+                caption.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+            }
+        }
         names.forEachIndexed { index, name ->
-            val on = index == selected
             val tab = column(0, px(8), 0, px(8)).apply {
                 gravity = Gravity.CENTER
-                background = if (on) rounded(BRAND, 9) else null
                 contentDescription = name
-                setOnClickListener { if (!on) onPick(index) }
+                setOnClickListener {
+                    if (index == current) return@setOnClickListener
+                    current = index
+                    paint()
+                    onPick(index)
+                }
             }
-            tab.addView(Mark(this, icons[index], if (on) Color.WHITE else soft()).apply {
+            tab.addView(Mark(this, icons[index], soft()).apply {
                 layoutParams = LinearLayout.LayoutParams(px(22), px(22))
             })
-            tab.addView(label(name, 12f, if (on) Color.WHITE else soft(), on).apply {
+            tab.addView(label(name, 12f, soft(), false).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, px(5), 0, 0)
             })
             box.addView(tab, LinearLayout.LayoutParams(0, px(68), 1f))
         }
+        paint()
         return box
     }
 

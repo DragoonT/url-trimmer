@@ -142,6 +142,12 @@ class MainActivity : Activity() {
     internal var draftVolume = "1"
     internal var urlScrollY = 0
     internal var urlScrollHold = false
+    internal var urlField: EditText? = null
+    internal var urlFormatHost: LinearLayout? = null
+    internal var urlRestHost: LinearLayout? = null
+    internal var urlDownloadLabel: TextView? = null
+    internal var onlineRestHost: LinearLayout? = null
+    internal var onlineChoiceHost: LinearLayout? = null
     internal var playbackQuality = "Source"
     internal var chosenHeight = 0
     internal var playerQuality: TextView? = null
@@ -542,6 +548,12 @@ class MainActivity : Activity() {
         playerPlay = null
         playerTitle = null
         playerArtist = null
+        urlField = null
+        urlFormatHost = null
+        urlRestHost = null
+        urlDownloadLabel = null
+        onlineRestHost = null
+        onlineChoiceHost = null
         videoHost = null
         metaLabels.clear()
         artViews.clear()

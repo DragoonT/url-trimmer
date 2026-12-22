@@ -74,17 +74,17 @@ internal fun MainActivity.onlinePage(): View {
             onlineType = it
             onlineChoices.clear()
             onlinePicked.clear()
-            show()
+            refreshOnlineChoices()
         }
         form.addView(caption("Video URL"))
         val url = field("https://…").remember(onlineDraft) { onlineDraft = it }
         form.addView(url)
-        drop(form, "Authentication", listOf("Cookie file", "Platform account", "No authentication"), downloadAuth) { downloadAuth = it; saveTrim(); show() }
-        if (downloadAuth == 0) cookiePicker(form)
-        if (downloadAuth == 1) platformPicker(form)
+        val rest = column(0, 0, 0, 0)
+        onlineRestHost = rest
+        fillOnlineRest(rest)
+        form.addView(rest)
         drop(form, "Format", listOf("MP4 video", "Audio only"), onlineFormat) {
             onlineFormat = it
-            show()
         }
         form.addView(spaceH(8))
         form.addView(solid("Load") {
@@ -109,7 +109,7 @@ internal fun MainActivity.onlinePage(): View {
                             onlineChoices.clear()
                             onlineChoices += found
                             onlinePicked.clear()
-                            show()
+                            refreshOnlineChoices()
                         }
                     }
                 } catch (error: Exception) {
@@ -120,32 +120,62 @@ internal fun MainActivity.onlinePage(): View {
                 }
             }.start()
         })
-        if (onlineType == 0 && onlineChoices.isNotEmpty()) {
-            form.addView(spaceH(12))
-            form.addView(muted("Choose the videos to add."))
-            onlineChoices.forEachIndexed { index, (title, _) ->
-                val picked = index in onlinePicked
-                form.addView(TextView(this).apply {
-                    text = if (picked) "✓  $title" else "○  $title"
-                    setTextColor(ink())
-                    textSize = 16f
-                    setPadding(px(12), px(12), px(12), px(12))
-                    background = rounded(if (picked) selectedBg() else fieldBg(), 10)
-                    tag = index
-                    setOnClickListener {
-                        if (index in onlinePicked) onlinePicked.remove(index) else onlinePicked.add(index)
-                        paintChoices(form, onlineChoices, onlinePicked)
-                    }
-                })
-                form.addView(spaceH(6))
-            }
-            form.addView(solid("Add selected") {
-                val chosen = onlinePicked.sorted().mapNotNull { onlineChoices.getOrNull(it) }
-                if (chosen.isEmpty()) toast("Select a video") else addOnline(chosen)
-            })
-        }
+        val choices = column(0, 0, 0, 0)
+        onlineChoiceHost = choices
+        fillOnlineChoices(choices)
+        form.addView(choices)
         scroll.addView(form)
         return scroll
+    }
+
+internal fun MainActivity.refreshOnlineRest() {
+        val host = onlineRestHost ?: return
+        if (history.lastOrNull() != Page.ONLINE) return
+        fillOnlineRest(host)
+    }
+
+internal fun MainActivity.refreshOnlineChoices() {
+        val host = onlineChoiceHost ?: return
+        if (history.lastOrNull() != Page.ONLINE) return
+        fillOnlineChoices(host)
+    }
+
+internal fun MainActivity.fillOnlineRest(form: LinearLayout) {
+        form.removeAllViews()
+        drop(form, "Authentication", listOf("Cookie file", "Platform account", "No authentication"), downloadAuth) {
+            downloadAuth = it
+            saveTrim()
+            refreshOnlineRest()
+        }
+        if (downloadAuth == 0) cookiePicker(form)
+        if (downloadAuth == 1) platformPicker(form)
+    }
+
+internal fun MainActivity.fillOnlineChoices(form: LinearLayout) {
+        form.removeAllViews()
+        if (onlineType != 0 || onlineChoices.isEmpty()) return
+        form.addView(spaceH(12))
+        form.addView(muted("Choose the videos to add."))
+        onlineChoices.forEachIndexed { index, (title, _) ->
+            val picked = index in onlinePicked
+            form.addView(TextView(this).apply {
+                text = if (picked) "✓  $title" else "○  $title"
+                setTextColor(ink())
+                textSize = 16f
+                setPadding(px(12), px(12), px(12), px(12))
+                background = rounded(if (picked) selectedBg() else fieldBg(), 10)
+                tag = index
+                setOnClickListener {
+                    if (index in onlinePicked) onlinePicked.remove(index) else onlinePicked.add(index)
+                    paintChoices(form, onlineChoices, onlinePicked)
+                }
+            })
+            form.addView(spaceH(6))
+        }
+        form.addView(solid("Add selected") {
+            val chosen = onlinePicked.sorted().mapNotNull { onlineChoices.getOrNull(it) }
+            if (chosen.isEmpty()) toast("Select a video") else addOnline(chosen)
+        })
     }
 
 internal fun MainActivity.addOnline(entries: List<Pair<String, String>>) {

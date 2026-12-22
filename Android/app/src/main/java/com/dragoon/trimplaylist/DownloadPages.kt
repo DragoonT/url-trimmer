@@ -92,25 +92,33 @@ internal fun MainActivity.urlPage(): View {
                         downloadChoices.clear()
                         downloadPicked.clear()
                         downloadChoiceUrl = ""
+                        urlField?.setText(pasted)
                         saveTrim()
-                        show()
+                        refreshUrlRest()
                     }
                 } else {
                     draftUrl = ""
+                    downloadChoices.clear()
+                    downloadPicked.clear()
+                    downloadChoiceUrl = ""
+                    urlField?.setText("")
                     saveTrim()
-                    show()
+                    refreshUrlRest()
                 }
             }
         })
         form.addView(caption("URL"))
         val url = field("Paste video or media URL here").remember(draftUrl) {
             if (it != draftUrl) {
+                val hadChoices = downloadChoices.isNotEmpty()
                 downloadChoices.clear()
                 downloadPicked.clear()
                 downloadChoiceUrl = ""
+                if (hadChoices) refreshUrlRest()
             }
             draftUrl = it
         }
+        urlField = url
         val urlRow = row().apply {
             gravity = Gravity.CENTER_VERTICAL
             background = stroked(fieldBg(), 12)
@@ -142,41 +150,15 @@ internal fun MainActivity.urlPage(): View {
         form.addView(typeTabs(downloadFormat) {
             downloadFormat = it
             saveTrim()
-            show()
+            refreshUrlFormat()
         })
         form.addView(spaceH(12))
         form.addView(hairline())
         form.addView(spaceH(4))
         form.addView(caption("Format"))
         val pair = row()
-        val formatIcon = when (downloadFormat) {
-            1 -> "music"
-            2 -> "image"
-            3 -> "gif"
-            else -> "video"
-        }
-        when (downloadFormat) {
-            1 -> {
-                val types = listOf("MP3", "M4A", "OGG", "Opus", "FLAC", "WAV", "AAC")
-                pair.addView(choiceBox(types, downloadAudioType, formatIcon) { downloadAudioType = it; saveTrim(); show() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                if (downloadAudioType !in listOf(4, 5)) {
-                    pair.addView(space(8))
-                    val qualities = listOf("Best", "320 kbps", "256 kbps", "192 kbps", "128 kbps", "96 kbps", "64 kbps")
-                    pair.addView(choiceBox(qualities, downloadAudio) { downloadAudio = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                }
-            }
-            2 -> {
-                pair.addView(choiceBox(listOf("JPG", "PNG", "WebP", "BMP", "TIFF"), downloadImageType, formatIcon) { downloadImageType = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                pair.addView(space(8))
-                pair.addView(choiceBox(listOf("Best", "1920", "1280", "720", "480"), downloadPictureQuality) { downloadPictureQuality = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            }
-            3 -> pair.addView(choiceBox(listOf("Best", "720", "480", "360", "240"), downloadPictureQuality, formatIcon) { downloadPictureQuality = it; saveTrim() }, LinearLayout.LayoutParams(MATCH, WRAP))
-            else -> {
-                pair.addView(choiceBox(listOf("MP4", "WebM", "MKV", "MOV"), downloadVideoType, formatIcon) { downloadVideoType = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                pair.addView(space(8))
-                pair.addView(choiceBox(listOf("Best", "1080", "720", "480", "360"), downloadQuality) { downloadQuality = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            }
-        }
+        urlFormatHost = pair
+        fillUrlFormat(pair)
         form.addView(pair)
         form.addView(spaceH(12))
         form.addView(hairline())
@@ -194,94 +176,16 @@ internal fun MainActivity.urlPage(): View {
         saveRow.addView(label("Download/TrimPlaylist", 15f, ink(), false))
         form.addView(saveRow)
         form.addView(thumbCheck())
-        form.addView(caption("Download type"))
-        form.addView(segmented(listOf("Single video", "Playlist"), downloadType) {
-            downloadType = it
-            downloadChoices.clear()
-            downloadPicked.clear()
-            downloadChoiceUrl = ""
-            saveTrim()
-            show()
-        })
-        if (downloadType == 0) {
-            form.addView(caption("Mode"))
-            form.addView(segmented(listOf("Full download", "Trim"), downloadMode) {
-                downloadMode = it
-                saveTrim()
-                show()
-            })
-        }
-        if (downloadType == 1) form.addView(muted("Playlist downloads always use Full mode and each video’s original title."))
-        val name = field("Use original title").remember(draftName) { draftName = it }
-        val start = field("0:00").remember(draftStart) { draftStart = it }
-        val end = field("3:30").remember(draftEnd) { draftEnd = it }
-        if (downloadType == 0) {
-            form.addView(caption("Filename (optional)"))
-            form.addView(name)
-            form.addView(muted("Leave this empty to keep the name from the link."))
-        }
-        if (downloadType == 0 && downloadMode == 1) {
-            form.addView(caption("Start"))
-            form.addView(start)
-            form.addView(caption("End"))
-            form.addView(end)
-            form.addView(muted("The saved file is cut from Start to End."))
-        }
-        drop(form, "Authentication", listOf("Cookie file", "Platform account", "No authentication"), downloadAuth) { downloadAuth = it; saveTrim(); show() }
-        if (downloadAuth == 0) cookiePicker(form)
-        if (downloadAuth == 1) platformPicker(form)
-        form.addView(caption("Volume multiplier"))
-        val volume = field("1").remember(draftVolume.ifBlank { "1" }) { draftVolume = it.ifBlank { "1" } }
-        form.addView(volume)
-        form.addView(muted("1 = original volume · 2 = boost"))
-        form.addView(muted("Add a saved file to a playlist from the playlist screen."))
-        val picking = downloadType == 0 && downloadChoices.isNotEmpty()
-        if (picking) {
-            form.addView(spaceH(8))
-            form.addView(muted(if (downloadMode == 1) "Choose one video. Nothing is downloaded until you continue." else "Choose the videos in this playlist. Nothing is downloaded until you continue."))
-            downloadChoices.forEachIndexed { index, (title, _) ->
-                val picked = index in downloadPicked
-                form.addView(spaceH(6))
-                form.addView(TextView(this).apply {
-                    text = if (picked) "✓  $title" else "○  $title"
-                    setTextColor(ink())
-                    textSize = 16f
-                    setPadding(px(12), px(12), px(12), px(12))
-                    background = rounded(if (picked) selectedBg() else fieldBg(), 10)
-                    tag = index
-                    setOnClickListener {
-                        if (downloadMode == 1) {
-                            downloadPicked.clear()
-                            downloadPicked.add(index)
-                        } else if (index in downloadPicked) {
-                            downloadPicked.remove(index)
-                        } else {
-                            downloadPicked.add(index)
-                        }
-                        paintChoices(form, downloadChoices, downloadPicked)
-                    }
-                })
-            }
-        }
-        form.addView(spaceH(8))
+        val rest = column(0, 0, 0, 0)
+        urlRestHost = rest
+        fillUrlRest(rest)
+        form.addView(rest)
         scroll.addView(form)
-        val keepScroll = urlScrollY
-        urlScrollHold = keepScroll > 0
-        scroll.setOnScrollChangeListener { _, _, y, _, _ ->
-            if (!urlScrollHold) urlScrollY = y
-        }
-        scroll.post {
-            if (keepScroll > 0) scroll.scrollTo(0, keepScroll)
-            scroll.post {
-                if (keepScroll > 0) scroll.scrollTo(0, keepScroll)
-                urlScrollY = scroll.scrollY
-                urlScrollHold = false
-            }
-        }
+        scroll.setOnScrollChangeListener { _, _, y, _, _ -> urlScrollY = y }
         val root = column(0, 0, 0, px(8)).apply { setBackgroundColor(pageBg()) }
         root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
         val foot = column(px(16), px(6), px(16), 0).apply { setBackgroundColor(pageBg()) }
-        foot.addView(downloadButton(if (picking) "Download selected" else "Start download") {
+        val download = downloadButton(urlDownloadText()) {
             val entered = try {
                 PhoneDownload.normalizePageUrl(url.text.toString())
             } catch (error: Exception) {
@@ -324,11 +228,145 @@ internal fun MainActivity.urlPage(): View {
                 return@downloadButton
             }
             beginDownload(listOf(entered), trimming, trimStart, trimEnd, trimName)
-        }.apply {
+        }
+        urlDownloadLabel = (download as LinearLayout).getChildAt(1) as TextView
+        foot.addView(download.apply {
             layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = px(8) }
         })
         root.addView(foot)
         return root
+    }
+
+internal fun MainActivity.urlDownloadText() =
+        if (downloadType == 0 && downloadChoices.isNotEmpty()) "Download selected" else "Start download"
+
+internal fun MainActivity.refreshUrlFormat() {
+        val host = urlFormatHost ?: return
+        if (history.lastOrNull() != Page.URL) return
+        fillUrlFormat(host)
+    }
+
+internal fun MainActivity.refreshUrlRest() {
+        val host = urlRestHost ?: return
+        if (history.lastOrNull() != Page.URL) return
+        fillUrlRest(host)
+        val text = urlDownloadText()
+        urlDownloadLabel?.text = text
+        (urlDownloadLabel?.parent as? View)?.contentDescription = text
+    }
+
+internal fun MainActivity.fillUrlFormat(pair: LinearLayout) {
+        pair.removeAllViews()
+        val formatIcon = when (downloadFormat) {
+            1 -> "music"
+            2 -> "image"
+            3 -> "gif"
+            else -> "video"
+        }
+        when (downloadFormat) {
+            1 -> {
+                val types = listOf("MP3", "M4A", "OGG", "Opus", "FLAC", "WAV", "AAC")
+                pair.addView(choiceBox(types, downloadAudioType, formatIcon) {
+                    downloadAudioType = it
+                    saveTrim()
+                    refreshUrlFormat()
+                }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                if (downloadAudioType !in listOf(4, 5)) {
+                    pair.addView(space(8))
+                    val qualities = listOf("Best", "320 kbps", "256 kbps", "192 kbps", "128 kbps", "96 kbps", "64 kbps")
+                    pair.addView(choiceBox(qualities, downloadAudio) { downloadAudio = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                }
+            }
+            2 -> {
+                pair.addView(choiceBox(listOf("JPG", "PNG", "WebP", "BMP", "TIFF"), downloadImageType, formatIcon) { downloadImageType = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                pair.addView(space(8))
+                pair.addView(choiceBox(listOf("Best", "1920", "1280", "720", "480"), downloadPictureQuality) { downloadPictureQuality = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            }
+            3 -> pair.addView(choiceBox(listOf("Best", "720", "480", "360", "240"), downloadPictureQuality, formatIcon) { downloadPictureQuality = it; saveTrim() }, LinearLayout.LayoutParams(MATCH, WRAP))
+            else -> {
+                pair.addView(choiceBox(listOf("MP4", "WebM", "MKV", "MOV"), downloadVideoType, formatIcon) { downloadVideoType = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                pair.addView(space(8))
+                pair.addView(choiceBox(listOf("Best", "1080", "720", "480", "360"), downloadQuality) { downloadQuality = it; saveTrim() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            }
+        }
+    }
+
+internal fun MainActivity.fillUrlRest(form: LinearLayout) {
+        form.removeAllViews()
+        form.addView(caption("Download type"))
+        form.addView(segmented(listOf("Single video", "Playlist"), downloadType) {
+            downloadType = it
+            downloadChoices.clear()
+            downloadPicked.clear()
+            downloadChoiceUrl = ""
+            saveTrim()
+            refreshUrlRest()
+        })
+        if (downloadType == 0) {
+            form.addView(caption("Mode"))
+            form.addView(segmented(listOf("Full download", "Trim"), downloadMode) {
+                downloadMode = it
+                saveTrim()
+                refreshUrlRest()
+            })
+        }
+        if (downloadType == 1) form.addView(muted("Playlist downloads always use Full mode and each video’s original title."))
+        val name = field("Use original title").remember(draftName) { draftName = it }
+        val start = field("0:00").remember(draftStart) { draftStart = it }
+        val end = field("3:30").remember(draftEnd) { draftEnd = it }
+        if (downloadType == 0) {
+            form.addView(caption("Filename (optional)"))
+            form.addView(name)
+            form.addView(muted("Leave this empty to keep the name from the link."))
+        }
+        if (downloadType == 0 && downloadMode == 1) {
+            form.addView(caption("Start"))
+            form.addView(start)
+            form.addView(caption("End"))
+            form.addView(end)
+            form.addView(muted("The saved file is cut from Start to End."))
+        }
+        drop(form, "Authentication", listOf("Cookie file", "Platform account", "No authentication"), downloadAuth) {
+            downloadAuth = it
+            saveTrim()
+            refreshUrlRest()
+        }
+        if (downloadAuth == 0) cookiePicker(form)
+        if (downloadAuth == 1) platformPicker(form)
+        form.addView(caption("Volume multiplier"))
+        val volume = field("1").remember(draftVolume.ifBlank { "1" }) { draftVolume = it.ifBlank { "1" } }
+        form.addView(volume)
+        form.addView(muted("1 = original volume · 2 = boost"))
+        form.addView(muted("Add a saved file to a playlist from the playlist screen."))
+        val picking = downloadType == 0 && downloadChoices.isNotEmpty()
+        if (picking) {
+            form.addView(spaceH(8))
+            form.addView(muted(if (downloadMode == 1) "Choose one video. Nothing is downloaded until you continue." else "Choose the videos in this playlist. Nothing is downloaded until you continue."))
+            downloadChoices.forEachIndexed { index, (title, _) ->
+                val picked = index in downloadPicked
+                form.addView(spaceH(6))
+                form.addView(TextView(this).apply {
+                    text = if (picked) "✓  $title" else "○  $title"
+                    setTextColor(ink())
+                    textSize = 16f
+                    setPadding(px(12), px(12), px(12), px(12))
+                    background = rounded(if (picked) selectedBg() else fieldBg(), 10)
+                    tag = index
+                    setOnClickListener {
+                        if (downloadMode == 1) {
+                            downloadPicked.clear()
+                            downloadPicked.add(index)
+                        } else if (index in downloadPicked) {
+                            downloadPicked.remove(index)
+                        } else {
+                            downloadPicked.add(index)
+                        }
+                        paintChoices(form, downloadChoices, downloadPicked)
+                    }
+                })
+            }
+        }
+        form.addView(spaceH(8))
     }
 
 internal fun MainActivity.cookiePicker(form: LinearLayout) {
@@ -385,7 +423,11 @@ internal fun MainActivity.editorPage(): View {
 
 internal fun MainActivity.platformPicker(form: LinearLayout) {
         val names = listOf("YouTube", "Facebook", "Instagram", "X / Twitter", "TikTok", "Twitch")
-        drop(form, "Platform", names, downloadPlatform) { downloadPlatform = it; saveTrim(); show() }
+        drop(form, "Platform", names, downloadPlatform) {
+            downloadPlatform = it
+            saveTrim()
+            if (history.lastOrNull() == Page.ONLINE) refreshOnlineRest() else refreshUrlRest()
+        }
         val connected = getSharedPreferences("trim-playlist", MODE_PRIVATE).getBoolean(platformKey(), false)
         form.addView(muted(if (connected) "Signed in on this phone." else "Not signed in."))
         form.addView(solid(if (connected) "Open ${names[downloadPlatform]} again" else "Sign in to ${names[downloadPlatform]}") {
@@ -651,7 +693,7 @@ internal fun MainActivity.loadDownloadChoices(pageUrl: String) {
                     downloadChoices += found
                     downloadPicked.clear()
                     downloadChoiceUrl = pageUrl
-                    show()
+                    refreshUrlRest()
                 }
             } catch (error: Exception) {
                 runOnUiThread {
@@ -776,6 +818,10 @@ internal fun MainActivity.beginDownload(pages: List<String>, trimming: Boolean, 
     }
 
 internal fun MainActivity.thumbCheck(): View {
+        val mark = label(if (downloadThumb) "✓" else "○", 18f, if (downloadThumb) BRAND else soft(), true).apply {
+            setPadding(0, 0, px(10), 0)
+        }
+        val hint = muted(if (downloadThumb) "The cover image is saved with the file." else "Off. The cover image is not downloaded.")
         val box = row().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, px(10), 0, px(4))
@@ -783,15 +829,15 @@ internal fun MainActivity.thumbCheck(): View {
             setOnClickListener {
                 downloadThumb = !downloadThumb
                 saveTrim()
-                show()
+                mark.text = if (downloadThumb) "✓" else "○"
+                mark.setTextColor(if (downloadThumb) BRAND else soft())
+                hint.text = if (downloadThumb) "The cover image is saved with the file." else "Off. The cover image is not downloaded."
             }
         }
-        box.addView(label(if (downloadThumb) "✓" else "○", 18f, if (downloadThumb) BRAND else soft(), true).apply {
-            setPadding(0, 0, px(10), 0)
-        })
+        box.addView(mark)
         val text = column(0, 0, 0, 0)
         text.addView(label("Save thumbnail", 15f, ink(), false))
-        text.addView(muted(if (downloadThumb) "The cover image is saved with the file." else "Off. The cover image is not downloaded."))
+        text.addView(hint)
         box.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
         return box
     }
