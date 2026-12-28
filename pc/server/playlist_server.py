@@ -396,8 +396,8 @@ class PlaylistHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/")
 
-        if path == '/api/accounts/connect' or path.startswith('/api/accounts/pair/'):
-            if not self.account_request_allowed() or (path == '/api/accounts/connect' and not self.account_app_request_allowed()):
+        if path in ('/api/accounts/connect', '/api/accounts/signin') or path.startswith('/api/accounts/pair/'):
+            if not self.account_request_allowed() or (path in ('/api/accounts/connect', '/api/accounts/signin') and not self.account_app_request_allowed()):
                 self.send_json({'error': 'Account connection request denied'}, 403)
                 return
             try:
@@ -407,7 +407,15 @@ class PlaylistHandler(SimpleHTTPRequestHandler):
                 data = self.read_json()
                 if not isinstance(data, dict):
                     raise ValueError('Account request must be a JSON object')
-                if path == '/api/accounts/connect':
+                if path == '/api/accounts/signin':
+                    if os.environ.get('TRIM_SHELL') != 'desktop':
+                        raise ValueError('Sign in from the Trim Playlist desktop app')
+                    platform = data.get('platform')
+                    token = account_connections.begin(platform)
+                    # The desktop shell reads this line and opens the sign-in window.
+                    print(f'TRIM_SIGN_IN {platform} {token}', flush=True)
+                    result = {'ok': True}
+                elif path == '/api/accounts/connect':
                     result = {'token': account_connections.begin(data.get('platform'))}
                 else:
                     result = account_connections.receive(path.rsplit('/', 1)[-1], data.get('cookies'), data.get('verified'))

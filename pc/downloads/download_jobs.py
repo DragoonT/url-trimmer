@@ -174,8 +174,54 @@ def needs_sign_in(message):
     return any(word in text for word in (
         'nsfw', 'authentication', 'sign in', 'log in', 'login required',
         'cookies', 'age-restricted', 'age restricted', 'confirm your age',
-        'not authorized', 'private video',
+        'not authorized', 'private video', 'not a bot',
     ))
+
+
+def platform_for_url(url):
+    host = (urlparse(url).hostname or '').lower()
+    if 'youtube.com' in host or host == 'youtu.be' or host.endswith('.youtu.be'):
+        return 'youtube'
+    if 'facebook.com' in host:
+        return 'facebook'
+    if 'instagram.com' in host:
+        return 'instagram'
+    if host == 'x.com' or host.endswith('.x.com') or 'twitter.com' in host:
+        return 'x'
+    if 'tiktok.com' in host:
+        return 'tiktok'
+    if 'twitch.tv' in host:
+        return 'twitch'
+    return ''
+
+
+def friendly_error(message, url=''):
+    text = str(message)
+    platform = platform_for_url(url)
+    if platform and needs_sign_in(text):
+        name = {'youtube': 'YouTube', 'facebook': 'Facebook', 'instagram': 'Instagram', 'x': 'X', 'tiktok': 'TikTok', 'twitch': 'Twitch'}[platform]
+        return name + ' asked to sign in. Sign in, then start the download again.'
+    return text
+
+
+def save_thumb(info, title, folder, ffmpeg):
+    url = str((info or {}).get('thumbnail') or '')
+    if not url.startswith('http'):
+        return
+    destination = Path(folder) / (title + ' cover.jpg')
+    if destination.exists():
+        return
+    try:
+        import urllib.request
+        request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        with tempfile.TemporaryDirectory() as scratch:
+            source = Path(scratch) / 'cover'
+            with urllib.request.urlopen(request, timeout=30) as response:
+                source.write_bytes(response.read(20 * 1024 * 1024))
+            run_hidden([ffmpeg, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(source), '-frames:v', '1', str(destination)],
+                       capture_output=True, check=True)
+    except Exception:
+        destination.unlink(missing_ok=True)
 
 
 def download_cookie_path(data):
@@ -188,7 +234,7 @@ def download_cookie_path(data):
         platform = data.get('platform')
         path = account_connections.cookie_path(platform)
         if not any(a['platform'] == platform and a['connected'] for a in account_connections.list_accounts()):
-            raise ValueError('Connect the selected platform account first')
+            return None
         return ready_cookie_file(path)
     cookie = str(data.get('cookies', '')).strip()
     if not cookie:
@@ -261,7 +307,7 @@ def preview_download(data):
                                     title=info.get('title') or 'Playlist', message='Choose items to download')
         except Exception as exc:
             with lock:
-                jobs[job_id].update(status='error', message=str(exc))
+                jobs[job_id].update(status='error', message=friendly_error(exc, url), sign_in=platform_for_url(url) if needs_sign_in(exc) else '')
     threading.Thread(target=worker, daemon=True).start()
     return job_id
 
@@ -373,7 +419,8 @@ def start_download(data):
                 class Export(yt_dlp.postprocessor.PostProcessor):
                     def run(self, info):
                         source = info.get('filepath') or info.get('_filename')
-                        title = str(data.get('name', '')).strip() if mode == 'trim' else ''
+                        single = not data.get('playlist') and (not selection or len(selection) == 1)
+                        title = str(data.get('name', '')).strip() if single else ''
                         title = title or info.get('title') or info['id']
                         title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '-', title).strip().rstrip('.')[:180] or info['id']
                         destination = output / (title + '.' + saved_ext)
@@ -403,6 +450,8 @@ def start_download(data):
                                 duration = h * 3600 + m * 60 + sec
                         export_with_progress(cmd, destination, duration,
                                              lambda percent: report('Exporting', info, percent))
+                        if data.get('thumb'):
+                            save_thumb(info, destination.stem, output, ffmpeg)
                         with lock:
                             jobs[job_id]['files'].append(destination.name)
                             jobs[job_id]['paths'].append(str(destination))
@@ -446,7 +495,7 @@ def start_download(data):
             saved_kind = 'music' if fmt == 'music' else 'image' if fmt in ('image', 'gif') else 'video'
             update(status='complete', percent=100, message='Saved to Download/TrimPlaylist/' + saved_kind + '/')
         except Exception as exc:
-            update(status='error', message=str(exc))
+            update(status='error', message=friendly_error(exc, url), sign_in=platform_for_url(url) if needs_sign_in(exc) else '')
     threading.Thread(target=worker, daemon=True).start()
     return job_id
 
