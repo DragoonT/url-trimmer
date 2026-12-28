@@ -7,5 +7,11 @@
     "macos":  "https://github.com/DragoonT/url-trimmer/releases/download/v0.2.3/TrimPlaylist-macOS.dmg",
     "other":  "https://dragoont.github.io/url-trimmer/downloads/Other-OS/TrimPlaylist-Other-OS.zip",
     "android":  "https://github.com/DragoonT/url-trimmer/releases/download/v0.2.3/TrimPlaylist-0.2.3.apk",
-    "ios":  "https://github.com/DragoonT/url-trimmer/releases/download/v0.2.3/TrimPlaylist-iOS.ipa"
+    "ios":  "https://github.com/DragoonT/url-trimmer/releases/download/v0.2.3/TrimPlaylist-iOS.ipa",
+    "versions":  {
+        "windows":  {
+            "version":  "0.2.3",
+            "built":  1798446556000
+        }
+    }
 }
