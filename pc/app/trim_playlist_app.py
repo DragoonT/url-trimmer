@@ -29,6 +29,7 @@ from pc.server.playlist_server import (
     PLAYLISTS_DIR,
     PlaylistHTTPServer,
     build_app_url,
+    desktop_app_url,
     create_server_on_port,
     stop_server,
     wait_for_server,
@@ -193,7 +194,7 @@ def main() -> None:
         show_error(f"Could not start server:\n\n{exc}")
         sys.exit(1)
 
-    url = build_app_url(args.host, port)
+    url = desktop_app_url(build_app_url(args.host, port))
 
     if not is_frozen():
         print(f"Trim Playlist: {url}")

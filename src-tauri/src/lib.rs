@@ -66,6 +66,11 @@ fn open_sign_in(app: &tauri::AppHandle, platform: String, token: String) {
     let _ = window.set_focus();
     return;
   }
+  for (other, window) in app.webview_windows() {
+    if other.starts_with("signin-") {
+      let _ = window.destroy();
+    }
+  }
   let Ok(url) = page.url.parse::<Url>() else { return };
   let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
     .title(format!("Sign in · {}", page.name))
@@ -200,7 +205,9 @@ fn spawn_server(app: &tauri::AppHandle) {
     thread::spawn(move || {
       // Drain stdout forever: the server logs every request here, and an
       // undrained pipe fills up and freezes the whole Python process.
-      for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+      for raw in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
+        // Keep reading after non-UTF-8 output, or later sign-in requests are lost.
+        let line = String::from_utf8_lossy(&raw).trim_end_matches('\r').to_string();
         if let Some(url) = line.strip_prefix("TRIM_SERVER_READY url=") {
           let state = app.state::<ServerState>();
           let mut slot = state.url.lock().unwrap_or_else(|e| e.into_inner());
@@ -221,8 +228,8 @@ fn spawn_server(app: &tauri::AppHandle) {
   // Drain stderr so the pipe never fills and blocks the server.
   if let Some(stderr) = child.stderr.take() {
     thread::spawn(move || {
-      for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-        eprintln!("[trim-server] {line}");
+      for line in BufReader::new(stderr).split(b'\n').map_while(Result::ok) {
+        eprintln!("[trim-server] {}", String::from_utf8_lossy(&line));
       }
     });
   }

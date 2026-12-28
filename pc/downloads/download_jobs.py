@@ -178,6 +178,16 @@ def needs_sign_in(message):
     ))
 
 
+def retry_bot_check(action, can_retry=lambda: True):
+    """YouTube's bot check is intermittent, so try again before asking for sign-in."""
+    for attempt in range(3):
+        try:
+            return action()
+        except Exception as exc:
+            if attempt == 2 or 'not a bot' not in str(exc).lower() or not can_retry():
+                raise
+
+
 def platform_for_url(url):
     host = (urlparse(url).hostname or '').lower()
     if 'youtube.com' in host or host == 'youtu.be' or host.endswith('.youtu.be'):
@@ -272,7 +282,7 @@ def preview_download(data):
             with lock:
                 jobs[job_id].update(percent=45, message='Reading video or playlist')
             try:
-                info = read(cookie)
+                info = retry_bot_check(lambda: read(cookie))
             except Exception as exc:
                 saved = cookie_file_for_host(urlparse(url).hostname) if allow_saved and cookie is None else None
                 if saved and needs_sign_in(exc):
@@ -465,7 +475,7 @@ def start_download(data):
                         downloader.add_post_processor(Export(downloader), when='after_move')
                         downloader.download([url])
                 try:
-                    fetch(cookie_path)
+                    retry_bot_check(lambda: fetch(cookie_path), lambda: not jobs[job_id]['files'])
                 except Exception as exc:
                     saved = None
                     if data.get('auth_source', 'cookie') != 'none' and cookie_path is None and needs_sign_in(exc):

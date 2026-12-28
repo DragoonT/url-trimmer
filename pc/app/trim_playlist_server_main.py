@@ -30,6 +30,7 @@ from pc.app.app_paths import is_frozen  # noqa: F401
 from pc.server.playlist_server import (
     PLAYLISTS_DIR,
     build_app_url,
+    desktop_app_url,
     create_server_on_port,
     stop_server,
 )
@@ -52,7 +53,7 @@ def main() -> None:
     args = parser.parse_args()
 
     server, port = create_server_on_port(args.host, args.port)
-    url = build_app_url(args.host, port)
+    url = desktop_app_url(build_app_url(args.host, port))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
 

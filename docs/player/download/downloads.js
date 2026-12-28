@@ -7,10 +7,10 @@ panel.className='download-view';panel.hidden=true;
 panel.innerHTML=`<form class="card download-form trim-page">
 <div class="section-head"><h2>Trim URL</h2><button type="button" class="btn btn-ghost" id="downloadClose">Back to playlist</button></div>
 <p class="trim-caption">URL</p>
-<label class="trim-url"><input class="input" name="url" type="text" required placeholder="Paste video or media URL here"><button type="button" class="trim-clear" id="clearUrl" aria-label="Clear URL">×</button></label>
+<label class="trim-url">${icon('link')}<input class="input" name="url" type="text" required placeholder="Paste video or media URL here"><button type="button" class="trim-clear" id="clearUrl" aria-label="Clear URL">${icon('x')}</button></label>
 <p class="trim-caption">Type</p>
 <select class="input trim-native" name="format"><option value="video">Video</option><option value="music">Music</option><option value="image">Image</option><option value="gif">GIF</option></select>
-<div class="trim-tabs" id="formatTabs" role="tablist" aria-label="Type"><button type="button" data-format="video">Video</button><button type="button" data-format="music">Music</button><button type="button" data-format="image">Image</button><button type="button" data-format="gif">GIF</button></div>
+<div class="trim-tabs" id="formatTabs" role="tablist" aria-label="Type"><button type="button" data-format="video">${icon('video')}Video</button><button type="button" data-format="music">${icon('music')}Music</button><button type="button" data-format="image">${icon('image')}Image</button><button type="button" data-format="gif">${icon('gif')}GIF</button></div>
 <p class="trim-caption">Format</p>
 <div class="trim-format">
 <label class="field" id="downloadVideoType">Video type<select class="input" name="video_type"><option value="mp4">MP4</option><option value="webm">WebM</option><option value="mkv">MKV</option><option value="mov">MOV</option></select></label>
@@ -20,7 +20,7 @@ panel.innerHTML=`<form class="card download-form trim-page">
 <label class="field" id="downloadAudioQuality" hidden>Music quality<select class="input" name="audio_quality"><option value="best">Best</option><option value="320">320 kbps</option><option value="256">256 kbps</option><option value="192">192 kbps</option><option value="128">128 kbps</option><option value="96">96 kbps</option><option value="64">64 kbps</option></select></label>
 </div>
 <p class="trim-caption">Save to</p>
-<div class="trim-save">Download/TrimPlaylist</div>
+<div class="trim-save">${icon('folder')}Download/TrimPlaylist</div>
 <button type="button" class="trim-thumb" id="thumbCheck" aria-pressed="false"><span class="trim-thumb-mark">○</span><span><b>Save thumbnail</b><small id="thumbHint">Off. The cover image is not downloaded.</small></span></button>
 <input type="hidden" name="thumb" value="">
 <p class="trim-caption">Download type</p>
@@ -33,10 +33,10 @@ panel.innerHTML=`<form class="card download-form trim-page">
 <div id="downloadName"><p class="trim-caption">Filename (optional)</p><input class="input" name="name" placeholder="Use original title"><p class="muted">Leave this empty to keep the name from the link.</p></div>
 <div id="downloadTrim" hidden><p class="trim-caption">Start</p><input class="input" name="start" placeholder="0:00"><p class="trim-caption">End</p><input class="input" name="end" placeholder="3:30"><p class="muted">The saved file is cut from Start to End.</p></div>
 <label class="field">Authentication<select class="input" name="auth_source"><option value="cookie">Cookie file</option><option value="platform">Platform account</option><option value="extension">Extension account</option><option value="none" selected>No authentication</option></select></label>
-<div id="authPlatform" hidden><label class="field">Platform<select class="input" name="platform"><option value="youtube">YouTube</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="x">X / Twitter</option><option value="tiktok">TikTok</option><option value="twitch">Twitch</option></select></label><div id="accountList" class="account-list"></div><div id="extensionConnect"><a id="connectPlatform" class="btn btn-outline" target="_blank" rel="noopener noreferrer">Connect with the extension</a><p class="muted">Extension account is the browser connection. It uses Trim Playlist Account Connector and connects the same way as before.</p></div><div id="appSignInBox" hidden><button type="button" id="appSignIn" class="btn btn-outline">Sign in</button><p id="appSignInStatus" class="muted">Platform account signs in inside the Trim Playlist window, like the phone. It does not open a browser tab and it does not use the extension.</p></div></div>
+<div id="authPlatform" hidden><label class="field">Platform<select class="input" name="platform"><option value="youtube">YouTube</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="x">X / Twitter</option><option value="tiktok">TikTok</option><option value="twitch">Twitch</option></select></label><div id="accountList" class="account-list"></div><div id="extensionConnect"><a id="connectPlatform" class="btn trim-solid" target="_blank" rel="noopener noreferrer">Connect with the extension</a><p class="muted">Extension account is the browser connection. It uses Trim Playlist Account Connector and connects the same way as before.</p></div><div id="appSignInBox" hidden><button type="button" id="appSignIn" class="btn trim-solid">Sign in</button><p id="appSignInStatus" class="muted">Sign in inside Trim Playlist. Your session is saved on this computer.</p></div></div>
 <label class="field" id="authCookie">Cookies<input type="hidden" name="cookies" value=""><div id="cookieSelect"></div></label><label class="field">Volume multiplier<input class="input" name="volume" type="number" min="0" max="10" step="0.1" value="1"><span class="muted">1 = original volume · 2 = boost</span></label>
 <p class="muted">Add a saved file to a playlist from the playlist screen.</p>
-<section id="playlistPicker" class="playlist-picker" hidden aria-label="Choose playlist items"></section><button class="btn trim-download" type="submit">Start download</button><div class="download-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div></div></div><p id="downloadStatus" role="status"></p>
+<section id="playlistPicker" class="playlist-picker" hidden aria-label="Choose playlist items"></section><div class="trim-foot"><div class="download-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><div></div></div><p id="downloadStatus" role="status"></p><button class="btn trim-download" type="submit">${icon('download')}<span>Start download</span></button></div>
 </form>`;
 document.querySelector('.app').append(panel);
 const form=panel.querySelector('form'),status=panel.querySelector('#downloadStatus');
@@ -54,6 +54,7 @@ function customSelect(input, options, host){
 }
 const selects={};
 for(const select of [...form.querySelectorAll('select')]){const options=[...select.options].map(o=>[o.value,o.textContent]);const input=document.createElement('input');input.type='hidden';input.name=select.name;input.value=select.value;select.replaceWith(input);selects[input.name]=customSelect(input,options);}
+for(const [name,mark] of [['video_type','video'],['audio_type','music'],['image_type','image']])selects[name].trigger.insertAdjacentHTML('afterbegin',icon(mark,'icon trim-mark'));
 const cookies=customSelect(form.elements.cookies,[['','No cookies']],panel.querySelector('#cookieSelect'));
 const cookieStatus=document.createElement('span');cookieStatus.className='muted';cookieStatus.setAttribute('role','status');panel.querySelector('#cookieSelect').after(cookieStatus);
 let cookieRequest;
@@ -179,6 +180,11 @@ function checkForUpdate() {
   fetch('https://dragoont.github.io/url-trimmer/latest.json?t='+Date.now(), { cache: 'no-store' })
     .then((r) => r.json())
     .then((info) => {
+      // Each OS can be released on its own, so prefer that OS's version.
+      const agent = navigator.userAgent || '';
+      const os = /Windows/i.test(agent) ? 'windows' : /Linux/i.test(agent) ? 'linux' : /Macintosh|Mac OS X/i.test(agent) ? 'macos' : '';
+      const own = info.versions?.[os];
+      if (own) info = {...info, ...own};
       const remote = String(info.version || '');
       latest.textContent = remote ? 'Latest version '+remote : 'Latest version unavailable';
       if (updateReady(info)) {
@@ -233,7 +239,7 @@ function updateDownloadType(){
 }
 form.elements.source_kind.onchange=updateDownloadType;
 form.elements.mode.onchange=updateDownloadType;
-function updateFormat(){const format=form.elements.format.value;const audio=format==='music'||format==='mp3';const video=format==='video'||format==='mp4';const quality=panel.querySelector('#downloadQuality');quality.hidden=audio;panel.querySelector('#downloadVideoType').hidden=!video;panel.querySelector('#downloadAudioType').hidden=!audio;const lossy=audio&&!['flac','wav'].includes(form.elements.audio_type.value);panel.querySelector('#downloadAudioQuality').hidden=!lossy;panel.querySelector('#downloadImageType').hidden=format!=='image';const choices=format==='image'?[['best','Best'],['1920','1920'],['1280','1280'],['720','720'],['480','480']]:format==='gif'?[['best','Best'],['720','720'],['480','480'],['360','360'],['240','240']]:[['best','Best'],['1080','1080'],['720','720'],['480','480'],['360','360']];if(!choices.some(([value])=>value===form.elements.quality.value))form.elements.quality.value='best';selects.quality.fill(choices);paintChoice(panel.querySelector('#formatTabs'),'format',format);}
+function updateFormat(){const format=form.elements.format.value;const audio=format==='music'||format==='mp3';const video=format==='video'||format==='mp4';const quality=panel.querySelector('#downloadQuality');quality.hidden=audio;panel.querySelector('#downloadVideoType').hidden=!video;panel.querySelector('#downloadAudioType').hidden=!audio;const lossy=audio&&!['flac','wav'].includes(form.elements.audio_type.value);panel.querySelector('#downloadAudioQuality').hidden=!lossy;panel.querySelector('#downloadImageType').hidden=format!=='image';const choices=format==='image'?[['best','Best'],['1920','1920'],['1280','1280'],['720','720'],['480','480']]:format==='gif'?[['best','Best'],['720','720'],['480','480'],['360','360'],['240','240']]:[['best','Best'],['1080','1080'],['720','720'],['480','480'],['360','360']];if(!choices.some(([value])=>value===form.elements.quality.value))form.elements.quality.value='best';selects.quality.fill(choices);selects.quality.trigger.querySelector('.trim-mark')?.remove();if(format==='gif')selects.quality.trigger.insertAdjacentHTML('afterbegin',icon('gif','icon trim-mark'));paintChoice(panel.querySelector('#formatTabs'),'format',format);}
 form.elements.format.onchange=updateFormat;
 form.elements.audio_type.onchange=updateFormat;
 panel.querySelector('#formatTabs').onclick=event=>{const button=event.target.closest('button');if(!button)return;form.elements.format.value=button.dataset.format;form.elements.format.dispatchEvent(new Event('change',{bubbles:true}));};
@@ -247,7 +253,7 @@ updateDownloadType();
 updateFormat();
 const picker=panel.querySelector('#playlistPicker');
 let preview=null,busy=false;
-function clearPreview(){form.querySelector('[type=submit]').disabled=busy;preview=null;picker.hidden=true;picker.replaceChildren();form.querySelector('[type=submit]').textContent='Start download';}
+function clearPreview(){form.querySelector('[type=submit]').disabled=busy;preview=null;picker.hidden=true;picker.replaceChildren();form.querySelector('[type=submit] span').textContent='Start download';}
 function platformForUrl(url){try{const host=new URL(url.includes('://')?url:'https://'+url).hostname.toLowerCase();if(host.includes('youtube.com')||host==='youtu.be'||host.endsWith('.youtu.be'))return 'youtube';if(host.includes('facebook.com'))return 'facebook';if(host.includes('instagram.com'))return 'instagram';if(host==='x.com'||host.endsWith('.x.com')||host.includes('twitter.com'))return 'x';if(host.includes('tiktok.com'))return 'tiktok';if(host.includes('twitch.tv'))return 'twitch';}catch(e){}return '';}
 function choosePlatform(platform,source='platform'){form.elements.platform.value=platform;selects.platform.syncLabel();form.elements.auth_source.value=source;selects.auth_source.syncLabel();updateAuthentication();form.dispatchEvent(new Event('trim-auth'));}
 function usePlatformAuth(){
@@ -297,7 +303,7 @@ function showPicker(result,data){
  const count=document.createElement('p');count.className='muted';picker.append(count);
  const list=document.createElement('div');list.className='playlist-picker-list';picker.append(list);
  const submit=form.querySelector('[type=submit]');
- const sync=()=>{count.textContent=preview.selected.size+' selected · '+result.items.length+' items';submit.textContent='Download selected';submit.disabled=busy||!preview.selected.size;};
+ const sync=()=>{count.textContent=preview.selected.size+' selected · '+result.items.length+' items';submit.querySelector('span').textContent='Download selected';submit.disabled=busy||!preview.selected.size;};
  for(const item of result.items){
   const row=document.createElement('button');row.type='button';row.className='playlist-choice';row.setAttribute('role','checkbox');row.setAttribute('aria-checked','false');row.disabled=!item.available;
   const check=document.createElement('span');check.className='choice-check';check.innerHTML=icon('check');
@@ -307,6 +313,7 @@ function showPicker(result,data){
  const cancel=document.createElement('button');cancel.type='button';cancel.className='btn btn-ghost';cancel.textContent='Cancel selection';cancel.onclick=()=>{clearPreview();submit.disabled=false;status.textContent='Selection cancelled';};picker.append(cancel);sync();picker.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('[type=submit]');if(busy)return;busy=true;button.disabled=true;let selecting=false;
+ const progress=panel.querySelector('.download-progress');progress.hidden=false;progress.firstElementChild.style.width='0%';
  try{
   usePlatformAuth();
   let data=requestData();
@@ -387,12 +394,20 @@ function updateAuthentication(){
  panel.querySelector('#extensionConnect').hidden=source!=='extension';
  panel.querySelector('#appSignInBox').hidden=source!=='platform';
  panel.querySelector('#authCookie').hidden=source!=='cookie';
- connectLink.href='connect.html?platform='+encodeURIComponent(form.elements.platform.value);
+ connectLink.href=(location.pathname.startsWith('/ui-')?'/':'')+'connect.html?platform='+encodeURIComponent(form.elements.platform.value);
+ panel.querySelector('#appSignIn').textContent='Sign in to '+selects.platform.trigger.textContent.trim();
  if(account)refreshAccounts();
 }
 form.elements.auth_source.onchange=updateAuthentication;
 form.elements.platform.onchange=()=>{accountList.replaceChildren();updateAuthentication();};
-connectLink.onclick=()=>{connectingPlatform={platform:form.elements.platform.value,previous:accountVersions.get(form.elements.platform.value)||0};};
+connectLink.onclick=async event=>{
+ connectingPlatform={platform:form.elements.platform.value,previous:accountVersions.get(form.elements.platform.value)||0};
+ // The desktop window ignores links that open a new tab, so the app opens the browser.
+ if(!location.pathname.startsWith('/ui-'))return;
+ event.preventDefault();
+ try{const r=await fetch('/api/accounts/browser',{method:'POST',headers:{'Content-Type':'application/json','X-Trim-Playlist':'1'},body:JSON.stringify({platform:form.elements.platform.value})});const data=await r.json();if(!r.ok)throw Error(data.error);showToast('Finish connecting in your browser','success');}
+ catch(error){showToast(error.message||'Could not open the browser','error');}
+};
 panel.querySelector('#appSignIn').onclick=async()=>{
  const platform=form.elements.platform.value;
  connectingPlatform={platform,previous:accountVersions.get(platform)||0};
@@ -413,9 +428,11 @@ async function refreshAccounts(){
   const row=document.createElement('div');row.className='account-row';const text=document.createElement('span');text.textContent=account.name+' · '+(account.connected?'Signed in (saved session)':'Not connected');row.append(text);
   if(account.connected){const button=document.createElement('button');button.type='button';button.className='btn btn-ghost';button.textContent='Disconnect';button.onclick=async()=>{button.disabled=true;try{const r=await fetch('/api/accounts/'+account.platform,{method:'DELETE',headers:{'X-Trim-Playlist':'1'}});if(!r.ok)throw Error('Could not disconnect');accountPolling=false;await refreshAccounts();}catch(error){showToast(error.message,'error');button.disabled=false;}};row.append(button);}
   accountList.append(row);
-  if(account.connected&&connectingPlatform?.platform===account.platform&&account.updatedAt!==connectingPlatform.previous){connectingPlatform=null;showToast(account.name+' session connected','success');}
+  panel.querySelector('#appSignIn').textContent=(account.connected?'Open ':'Sign in to ')+account.name+(account.connected?' again':'');
+  if(account.connected&&connectingPlatform?.platform===account.platform&&account.updatedAt!==connectingPlatform.previous){connectingPlatform=null;panel.querySelector('#appSignInStatus').textContent='Signed in. Start the download again.';form.dispatchEvent(new Event('trim-auth'));showToast(account.name+' session connected','success');}
   accountVersions.set(account.platform,account.updatedAt);
  }catch(error){accountList.textContent=error.message;}finally{accountPolling=false;}
 }
+window.trimOfferSignIn=offerSignIn;
 updateAuthentication();
-setInterval(()=>{if(app.classList.contains('url-view')&&document.visibilityState==='visible')refreshAccounts();},2500);
+setInterval(()=>{if((app.classList.contains('url-view')||connectingPlatform)&&document.visibilityState==='visible')refreshAccounts();},2500);

@@ -86,6 +86,9 @@ def offer_update(window) -> None:
         return
     if not data:
         return
+    own = (data.get("versions") or {}).get(package_key())
+    if isinstance(own, dict):
+        data = {**data, **own}
     version = str(data.get("version") or "")
     url = str(data.get(package_key()) or "")
     remote_built = int(data.get("built") or 0)

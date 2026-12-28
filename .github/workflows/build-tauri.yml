@@ -8,6 +8,7 @@
 #
 # Trigger: push a v* tag, or run this workflow manually.
 # A tag or a manual run also attaches the files to the GitHub release.
+# Push windows-v*, macos-v*, linux-v*, android-v*, or ios-v* to release one OS.
 #
 # The Windows, macOS, and iOS builds are unsigned. Windows SmartScreen may warn
 # on first run. On macOS, right-click → Open the first time.
@@ -19,22 +20,48 @@ on:
   push:
     tags:
       - "v*"
+      - "windows-v*"
+      - "macos-v*"
+      - "linux-v*"
+      - "android-v*"
+      - "ios-v*"
 
 permissions:
   contents: write
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      only: ${{ steps.plan.outputs.only }}
+      version: ${{ steps.plan.outputs.version }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+    steps:
+      - id: plan
+        run: |
+          windows='{"os":"windows-latest","bundles":"nsis","portable":"true"}'
+          macos='{"os":"macos-latest","bundles":"app,dmg","portable":"false"}'
+          only=all
+          version=""
+          desktop="$windows,$macos"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == *-v* ]]; then
+            only="${GITHUB_REF_NAME%%-v*}"
+            version="${GITHUB_REF_NAME#*-v}"
+          fi
+          case "$only" in
+            windows) desktop="$windows" ;;
+            macos) desktop="$macos" ;;
+          esac
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "desktop={\"include\":[$desktop]}" >> "$GITHUB_OUTPUT"
+
   desktop:
+    needs: plan
+    if: contains(fromJSON('["all","windows","macos"]'), needs.plan.outputs.only)
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            bundles: nsis
-            portable: "true"
-          - os: macos-latest
-            bundles: "app,dmg"
-            portable: "false"
+      matrix: ${{ fromJSON(needs.plan.outputs.desktop) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +69,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Set this OS's version
+        if: needs.plan.outputs.version != ''
+        shell: bash
+        run: python scripts/stamp_desktop_version.py "${{ needs.plan.outputs.version }}" "$(git log -1 --format=%ct)000"
 
       - uses: pnpm/action-setup@v4
         with:
@@ -109,6 +141,8 @@ jobs:
           if-no-files-found: error
 
   linux:
+    needs: plan
+    if: contains(fromJSON('["all","linux"]'), needs.plan.outputs.only)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -116,6 +150,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Set this OS's version
+        if: needs.plan.outputs.version != ''
+        run: python scripts/stamp_desktop_version.py "${{ needs.plan.outputs.version }}" "$(git log -1 --format=%ct)000"
 
       - name: Install Linux build packages
         run: |
@@ -145,6 +183,8 @@ jobs:
           if-no-files-found: error
 
   android:
+    needs: plan
+    if: contains(fromJSON('["all","android"]'), needs.plan.outputs.only)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -193,6 +233,10 @@ jobs:
           SDKMANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager | head -n 1)
           yes | "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0" >/dev/null
           echo "sdk.dir=$SDK" > local.properties
+          ONE="${{ needs.plan.outputs.version }}"
+          if [ -n "$ONE" ]; then
+            sed -i "s/versionName = \"[^\"]*\"/versionName = \"$ONE\"/" app/build.gradle.kts
+          fi
           gradle :app:assembleDebug --no-daemon
 
       - name: Check the APK is signed with the release keystore
@@ -212,7 +256,7 @@ jobs:
 
       - name: Name the APK
         run: |
-          VERSION=$(python -c "import json; print(json.load(open('package.json'))['version'])")
+          VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' Android/app/build.gradle.kts)
           mkdir -p dist-android
           cp Android/app/build/outputs/apk/debug/app-debug.apk "dist-android/TrimPlaylist-${VERSION}.apk"
 
@@ -223,6 +267,8 @@ jobs:
           if-no-files-found: error
 
   ios:
+    needs: plan
+    if: contains(fromJSON('["all","ios"]'), needs.plan.outputs.only)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -233,7 +279,10 @@ jobs:
 
       - name: Build the iOS IPA
         run: |
-          export APP_VERSION=$(python -c "import json; print(json.load(open('package.json'))['version'])")
+          export APP_VERSION="${{ needs.plan.outputs.version }}"
+          if [ -z "$APP_VERSION" ]; then
+            APP_VERSION=$(python -c "import json; print(json.load(open('package.json'))['version'])")
+          fi
           export APP_BUILD=5
           bash iOS/build-ipa-macos.sh
 
@@ -244,8 +293,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    needs: [desktop, linux, android, ios]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') }}
+    needs: [plan, desktop, linux, android, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -260,13 +309,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(python -c "import json; print(json.load(open('package.json'))['version'])")
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            TAG="${GITHUB_REF_NAME}"
+          ONLY="${{ needs.plan.outputs.only }}"
+          if [[ "$ONLY" != all ]]; then
+            # Replace only this OS's files in the release for that version.
+            ONE="${{ needs.plan.outputs.version }}"
+            TAG="v${ONE}"
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" --target "$GITHUB_SHA" --latest=false --title "Trim Playlist ${ONE} (${ONLY})" --notes "Trim Playlist ${ONE} for ${ONLY}."
+            fi
           else
-            TAG="v${VERSION}"
-          fi
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Trim Playlist ${TAG#v}" --notes "Trim Playlist ${TAG#v} packages for Windows, macOS, Linux, Android, and iOS."
+            if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+              TAG="${GITHUB_REF_NAME}"
+            else
+              TAG="v${VERSION}"
+            fi
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" --title "Trim Playlist ${TAG#v}" --notes "Trim Playlist ${TAG#v} packages for Windows, macOS, Linux, Android, and iOS."
+            fi
           fi
           find artifacts -maxdepth 1 -type f -print0 | xargs -0 gh release upload "$TAG" --clobber
           gh release view "$TAG" --json assets --jq '.assets[].name'

@@ -99,6 +99,15 @@ class AccountConnectionTests(unittest.TestCase):
                 status = json.load(response)
             self.assertTrue(any(a['platform'] == 'facebook' and a['connected'] for a in status))
             self.assertNotIn('test-only', json.dumps(status))
+            with patch.object(playlist_server.webbrowser, 'open', return_value=True) as opened:
+                post('/api/accounts/browser', {'platform': 'facebook'}, {'Origin': origin, 'X-Trim-Playlist': '1'})
+            opened.assert_called_once_with(origin + '/connect.html?platform=facebook')
+            page = playlist_server.desktop_app_url(origin + '/')
+            for asset in ('', 'download/downloads.js'):
+                with urllib.request.urlopen(page + asset, timeout=3) as response:
+                    self.assertEqual(response.headers['Cache-Control'], 'no-store')
+            with urllib.request.urlopen(page + 'api/shell', timeout=3) as response:
+                self.assertIn('shell', json.load(response))
         finally:
             playlist_server.stop_server(server, thread)
 

@@ -295,7 +295,23 @@ def save_player_session(data: dict) -> dict:
     return current
 
 
+# A new address each launch, so the desktop window cannot show a page cached by an older build.
+UI_PREFIX = '/ui-' + uuid.uuid4().hex
+
+
 class PlaylistHandler(SimpleHTTPRequestHandler):
+    def send_head(self):
+        self.static_response = True
+        try:
+            return super().send_head()
+        finally:
+            self.static_response = False
+
+    def end_headers(self):
+        if getattr(self, 'static_response', False):
+            self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
     def account_request_allowed(self):
         host = urlparse('http://' + self.headers.get('Host', '')).hostname
         return self.client_address[0] in ('127.0.0.1', '::1') and host in ('127.0.0.1', 'localhost', '::1')
@@ -319,6 +335,8 @@ class PlaylistHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:
+        if self.path.startswith(UI_PREFIX + '/'):
+            self.path = self.path[len(UI_PREFIX):]
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
 
@@ -396,8 +414,8 @@ class PlaylistHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/")
 
-        if path in ('/api/accounts/connect', '/api/accounts/signin') or path.startswith('/api/accounts/pair/'):
-            if not self.account_request_allowed() or (path in ('/api/accounts/connect', '/api/accounts/signin') and not self.account_app_request_allowed()):
+        if path in ('/api/accounts/connect', '/api/accounts/signin', '/api/accounts/browser') or path.startswith('/api/accounts/pair/'):
+            if not self.account_request_allowed() or (not path.startswith('/api/accounts/pair/') and not self.account_app_request_allowed()):
                 self.send_json({'error': 'Account connection request denied'}, 403)
                 return
             try:
@@ -407,7 +425,14 @@ class PlaylistHandler(SimpleHTTPRequestHandler):
                 data = self.read_json()
                 if not isinstance(data, dict):
                     raise ValueError('Account request must be a JSON object')
-                if path == '/api/accounts/signin':
+                if path == '/api/accounts/browser':
+                    platform = data.get('platform')
+                    account_connections.cookie_path(platform)
+                    page = f"http://127.0.0.1:{self.server.server_address[1]}/connect.html?platform={platform}"
+                    if not webbrowser.open(page):
+                        raise ValueError('Could not open the browser')
+                    result = {'ok': True}
+                elif path == '/api/accounts/signin':
                     if os.environ.get('TRIM_SHELL') != 'desktop':
                         raise ValueError('Sign in from the Trim Playlist desktop app')
                     platform = data.get('platform')
@@ -982,6 +1007,10 @@ def host_label(host: str) -> str:
 
 def build_app_url(host: str, port: int) -> str:
     return f"http://{host_label(host)}:{port}/"
+
+
+def desktop_app_url(url: str) -> str:
+    return url.rstrip('/') + UI_PREFIX + '/'
 
 
 def is_server_listening(host: str, port: int) -> bool:

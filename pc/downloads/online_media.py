@@ -2,7 +2,7 @@
 import threading
 import time
 from urllib.parse import urlparse
-from pc.downloads.download_jobs import download_cookie_path
+from pc.downloads.download_jobs import download_cookie_path, retry_bot_check
 
 _cache = {}
 _lock = threading.Lock()
@@ -72,8 +72,10 @@ def resolve_stream(item, quality='original'):
                    'format': media_format}
         if cookie:
             options['cookiefile'] = str(cookie)
-        with yt_dlp.YoutubeDL(options) as downloader:
-            info = downloader.extract_info(item['url'], download=False)
+        def extract():
+            with yt_dlp.YoutubeDL(options) as downloader:
+                return downloader.extract_info(item['url'], download=False)
+        info = retry_bot_check(extract)
         requested = info.get('requested_formats') or []
         if len(requested) == 2:
             video, audio = requested

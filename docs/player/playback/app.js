@@ -178,7 +178,7 @@ document.querySelector('#loadOnlineUrl').onclick=async()=>{
   const auth=onlineAuthChoice.value;
   const response=await api('/api/downloads/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,cookies:auth==='cookie'?cookies:'',auth_source:auth,platform:onlinePlatformChoice.value})});
   let job;do{await new Promise(resolve=>setTimeout(resolve,350));job=await api('/api/downloads/'+response.id);const percent=job.percent??0;status.textContent=`${job.message||'Loading URL'} · ${percent}%`;setOnlineLoadProgress(percent,true);}while(job.status==='running');
-  if(job.status==='error')throw Error(job.message);
+  if(job.status==='error'){if(job.sign_in)window.trimOfferSignIn?.(job.sign_in);throw Error(job.message);}
   if(url!==onlineUrl.value.trim()||cookies!==onlineCookieChoice.value){status.textContent='URL or cookies changed. Load again.';return;}
   onlinePreview={...job,id:response.id};document.querySelector('#onlinePreview').hidden=false;renderOnlineChoices();status.textContent=`${job.title} · 100%`;setOnlineLoadProgress(100,true);
  }catch(error){status.textContent=error.message;setOnlineLoadProgress(0,false);showToast(error.message,'error');}

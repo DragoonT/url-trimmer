@@ -1205,6 +1205,23 @@ body {
 .trim-page .download-progress > div { background:#3276ff; }
 html:not(.dark) .trim-page { background:#fff; color:#111; }
 html:not(.dark) .trim-page .trim-url, html:not(.dark) .trim-page .trim-save, html:not(.dark) .trim-page .trim-tabs, html:not(.dark) .trim-page .trim-seg { background:#f4f5f7; border-color:#d6dae0; }
+.trim-page .trim-url > .icon, .trim-page .trim-save > .icon, .trim-page .dropdown-trigger > .trim-mark { color:#8e95a2; margin:0; }
+.trim-page .trim-save { gap:10px; }
+.trim-page .trim-clear { display:grid; place-items:center; }
+.trim-page .trim-tabs button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:14px; }
+.trim-page .trim-seg button { font-size:14px; }
+.trim-page .input:not(.trim-url .input) { height:52px; border:1px solid #2a2a2a; border-radius:12px; background:#111317; font-size:15px; }
+.trim-page .field:not(.trim-format .field) { margin:16px 0 0; gap:8px; font-size:15px; font-weight:700; }
+.trim-page .field .muted, .trim-page .dropdown-menu { font-weight:400; }
+.trim-page .trim-thumb b { font-weight:400; font-size:15px; }
+.trim-page .account-row { border:0; padding:0; color:#8e95a2; font-size:14px; }
+.trim-page .trim-solid, .trim-page .cookie-create { display:flex; justify-content:center; align-items:center; width:100%; min-height:48px; margin-top:8px; border:0; border-radius:12px; background:#3276ff; color:#fff; font-size:16px; font-weight:400; text-decoration:none; }
+.trim-page .trim-foot { position:sticky; bottom:-28px; z-index:5; margin:16px -16px -16px; padding:8px 16px 16px; background:inherit; }
+.trim-page .trim-download { display:flex; align-items:center; justify-content:center; gap:8px; font-size:16px; }
+.trim-page .download-progress { margin:0 0 6px; }
+.trim-page #downloadStatus { margin:0; }
+.trim-page #downloadStatus:empty { display:none; }
+html:not(.dark) .trim-page .input:not(.trim-url .input) { background:#f4f5f7; border-color:#d6dae0; color:#111; }
 .app.url-view > .library, .app.url-view > .player-stage, .app.url-view > main { display:none!important; }
 .app.page-settings > .library:not(.settings-view), .app.page-about > .library:not(.about-view),
 .app.page-settings > .player-stage, .app.page-about > .player-stage { display:none!important; }

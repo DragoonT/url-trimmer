@@ -94,6 +94,15 @@ class SelectionTests(unittest.TestCase):
             with self.assertRaises(ValueError): downloads.start_download(self.data(selected_items=value))
         with self.assertRaises(ValueError):
             downloads.start_download(self.data(mode='trim', start='0:00', end='0:10', selected_items=[1, 2]))
+    def test_bot_check_is_retried(self):
+        attempts = []
+        def flaky():
+            attempts.append(1)
+            if len(attempts) < 3:
+                raise RuntimeError('Sign in to confirm you are not a bot')
+            return 'ok'
+        self.assertEqual(downloads.retry_bot_check(flaky), 'ok')
+        self.assertEqual(len(attempts), 3)
     def test_cookie_and_platform_are_separate(self):
         self.assertIsNone(downloads.download_cookie_path({'auth_source': 'none', 'cookies': 'missing.txt'}))
         with self.assertRaises(ValueError): downloads.download_cookie_path({'cookies': '../secret.txt'})
